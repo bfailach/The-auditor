@@ -14,6 +14,7 @@ COPY apps/worker/package.json apps/worker/
 RUN npm ci --omit=dev --workspace @auditor/worker --include-workspace-root=false \
  && npm cache clean --force
 
+COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY apps/worker apps/worker
 COPY db db

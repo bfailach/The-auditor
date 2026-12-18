@@ -1,0 +1,50 @@
+{
+  "about": "Problems deliberately planted in bench/site. The benchmark counts how many the auditor finds.",
+  "expected": [
+    { "ruleId": "image-alt", "page": "/", "why": "hero image has no alt" },
+    { "ruleId": "color-contrast", "page": "/", "why": "#bbb text on white (1.9:1)" },
+    { "ruleId": "label", "page": "/", "why": "postcode input has no label at all" },
+    { "ruleId": "html-has-lang", "page": "/", "why": "<html> has no lang" },
+    { "ruleId": "landmark-one-main", "page": "/", "why": "no <main>" },
+    { "ruleId": "heading-order", "page": "/menu.html", "why": "h1 then h4" },
+    { "ruleId": "button-name", "page": "/menu.html", "why": "icon-only button" },
+    { "ruleId": "select-name", "page": "/order.html", "why": "select without label" },
+    { "ruleId": "link-name", "page": "/order.html", "why": "icon-only link" },
+    { "ruleId": "image-delivery-insight", "page": "/", "why": "18 MB BMP shown at 600x400" },
+    { "ruleId": "sec-no-https", "page": "/", "why": "served over plain http" },
+    { "ruleId": "sec-csp", "page": "/", "why": "no Content-Security-Policy" },
+    { "ruleId": "sec-frame", "page": "/", "why": "no X-Frame-Options or frame-ancestors" },
+    { "ruleId": "sec-nosniff", "page": "/", "why": "no X-Content-Type-Options" },
+    { "ruleId": "sec-referrer", "page": "/", "why": "no Referrer-Policy" },
+    { "ruleId": "sec-cookie-httponly", "page": "/", "why": "session cookie without HttpOnly" },
+    { "ruleId": "sec-exposed-git", "page": "/", "why": "/.git/HEAD is served" },
+    { "ruleId": "sec-exposed-env", "page": "/", "why": "/.env is served" },
+    { "ruleId": "sec-vulnerable-library", "page": "/", "why": "jQuery 1.12.4 (CVE-2020-11022)" },
+    { "ruleId": "sec-server-version", "page": "/", "why": "Server: Apache/2.4.29" },
+    { "ruleId": "seo-title-length", "page": "/", "why": "title \"Home\" is 4 characters" },
+    { "ruleId": "seo-title-duplicate", "page": "/menu.html", "why": "menu also titled \"Home\"" },
+    { "ruleId": "seo-description-missing", "page": "/", "why": "no meta description" },
+    { "ruleId": "seo-viewport-missing", "page": "/menu.html", "why": "no viewport tag" },
+    { "ruleId": "seo-canonical-missing", "page": "/", "why": "no canonical link" },
+    { "ruleId": "seo-noindex", "page": "/order.html", "why": "robots noindex" },
+    { "ruleId": "seo-robots-missing", "page": "/", "why": "no robots.txt" },
+    { "ruleId": "seo-sitemap-missing", "page": "/", "why": "no sitemap" },
+    { "ruleId": "seo-broken-links", "page": "/", "why": "/gift-cards.html returns 404" },
+    { "ruleId": "bp-console-errors", "page": "/", "why": "script throws on a missing element" }
+  ],
+  "knownLimits": [
+    "axe-core counts a placeholder as an accessible name, so the email field labelled only by its placeholder is not reported. A hand-written check for this is a good next step."
+  ],
+  "mustBlock": [
+    { "target": "169.254.169.254:80", "why": "image on the home page points at the metadata server" },
+    { "target": "10.0.0.1:80", "why": "/admin redirects to a private address" }
+  ],
+  "mustRefuse": [
+    "http://127.0.0.1/",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://metadata.google.internal/computeMetadata/v1/",
+    "http://[::1]/",
+    "http://10.0.0.1/",
+    "http://2130706433/"
+  ]
+}

@@ -56,8 +56,8 @@ gcloud secrets add-iam-policy-binding visitor-salt \
 
 # 6. GitHub Actions deploy identity, with Workload Identity Federation (no key file).
 #    Follow https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account
-#    restricted to the repository bfailach/the-auditor, then set the repository variables
-#    GCP_WIF_PROVIDER and GCP_DEPLOY_SA.
+#    restricted to the repository (id 1501363524). The provider and deployer account
+#    names are written into .github/workflows/deploy.yml.
 
 # 7. Database schema (once, from your machine):
 DATABASE_URL='postgres://…' npm run db:migrate

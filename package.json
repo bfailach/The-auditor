@@ -1,6 +1,7 @@
 {
   "name": "the-auditor",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "Paste a URL, get one scored report on accessibility, performance, security and SEO, with plain-language fixes.",
   "workspaces": [

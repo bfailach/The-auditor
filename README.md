@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://auditor-web-520930338841.us-central1.run.app"><img alt="Live on Cloud Run" src="https://img.shields.io/badge/live-Cloud%20Run-ffe14d?style=flat-square&labelColor=0b0b0d"></a>
   <a href="https://github.com/bfailach/the-auditor/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/bfailach/the-auditor/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0b0b0d"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-ff9c9c?style=flat-square&labelColor=0b0b0d"></a>
   <a href="#results"><img alt="Benchmark: 30 of 30 planted problems caught" src="https://img.shields.io/badge/benchmark-30%2F30-5be38a?style=flat-square&labelColor=0b0b0d"></a>
   <img alt="Node 22" src="https://img.shields.io/badge/Node-22-6ff0f0?style=flat-square&labelColor=0b0b0d&logo=nodedotjs&logoColor=white">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-ededed?style=flat-square&labelColor=0b0b0d&logo=nextdotjs&logoColor=white">
@@ -184,3 +185,7 @@ docs/           README images, and readme_art.py, which draws them
 - Lighthouse scores move a few points from run to run, so the compare page should ignore performance findings that flip on small changes.
 - A check for fields labelled only by a placeholder.
 - More hand-written fixes, PDF export and a "my sites" list.
+
+## Licence
+
+The auditor is released under the [MIT License](LICENSE). It runs [axe-core](https://github.com/dequelabs/axe-core) (MPL-2.0) and [Lighthouse](https://github.com/GoogleChrome/lighthouse) (Apache-2.0), which keep their own licences.

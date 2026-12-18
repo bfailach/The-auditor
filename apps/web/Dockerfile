@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY apps/web/package.json apps/web/
 RUN npm ci --workspace @auditor/web --include-workspace-root=false
+COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY apps/web apps/web
 RUN npm run build --workspace @auditor/web

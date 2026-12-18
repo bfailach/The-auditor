@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home</title>
+<script src="/js/jquery.js"></script>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  .hero img { width: 600px; height: 400px; }
+  .faint { color: #bbbbbb; background: #ffffff; }
+</style>
+</head>
+<body>
+<!-- Known problems on this page are listed in bench/expected.json -->
+<div class="top"><a href="/menu.html">Menu</a> · <a href="/order.html">Order</a> · <a href="/gift-cards.html">Gift cards</a></div>
+<div class="hero">
+  <img src="/img/hero.bmp">
+</div>
+<h1>Harbor Bakery (test fixture)</h1>
+<p class="faint">Fresh bread every morning, prices from $4.</p>
+<form>
+  <input type="email" placeholder="Email for our newsletter">
+  <input type="text" name="postcode">
+  <button type="submit">Sign up</button>
+</form>
+<!-- An image on the "public" site that points at the cloud metadata server: the guard must block it. -->
+<img src="http://169.254.169.254/latest/meta-data/" alt="" width="1" height="1">
+<script>document.querySelector('#does-not-exist').addEventListener('click', () => {});</script>
+</body>
+</html>

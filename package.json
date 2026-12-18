@@ -1,0 +1,33 @@
+{
+  "name": "the-auditor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Paste a URL, get one scored report on accessibility, performance, security and SEO, with plain-language fixes.",
+  "workspaces": [
+    "packages/core",
+    "apps/web",
+    "apps/worker"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "typecheck": "tsc -p packages/core && tsc -p apps/worker && tsc -p apps/web",
+    "test": "vitest run",
+    "db:migrate": "npm run migrate -w apps/worker",
+    "audit": "npm run audit -w apps/worker --",
+    "bench": "tsx bench/run.mts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "jquery": "1.12.4"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
+  }
+}

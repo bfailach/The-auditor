@@ -1,0 +1,68 @@
+import { CATEGORIES, CATEGORY_LABEL, type Category } from "@auditor/core";
+import { CAT_COLOR, CAT_DASH, fmtDate } from "@/lib/ui";
+
+export interface TrendPoint {
+  date: Date;
+  scores: Record<Category, number>;
+}
+
+/** Line chart of each category's score over time: dash patterns, direct labels and a table, never colour alone. */
+export function TrendChart({ points }: { points: TrendPoint[] }) {
+  const W = 860, H = 330, L = 70, R = 670, T = 30, B = 290;
+  const x = (i: number) => (points.length === 1 ? (L + R) / 2 : L + (i * (R - L)) / (points.length - 1));
+  const y = (v: number) => B - (Math.max(0, Math.min(100, v)) / 100) * (B - T);
+  const last = points.at(-1)!;
+  const first = points[0]!;
+  // Spread end labels so they don't overlap.
+  const labelYs = CATEGORIES.map((c) => ({ c, y: y(last.scores[c] ?? 0) + 4 })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labelYs.length; i++) if (labelYs[i]!.y - labelYs[i - 1]!.y < 16) labelYs[i]!.y = labelYs[i - 1]!.y + 16;
+  const summary = CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} ${first.scores[c] ?? "–"} to ${last.scores[c] ?? "–"}`).join(", ");
+
+  return (
+    <>
+      <ul aria-label="Line styles" style={{ listStyle: "none", margin: "16px 0 0", padding: 0, display: "flex", flexWrap: "wrap", gap: "8px 24px", font: "400 13px/1 var(--mono)" }}>
+        {CATEGORIES.map((c) => (
+          <li key={c} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <svg width="32" height="6" aria-hidden="true"><line x1="0" x2="32" y1="3" y2="3" stroke={CAT_COLOR[c]} strokeWidth={2.5} strokeDasharray={CAT_DASH[c]} /></svg>
+            {CATEGORY_LABEL[c]}
+          </li>
+        ))}
+      </ul>
+      <div style={{ marginTop: 8, overflowX: "auto" }}>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Line chart of scores over ${points.length} audits. ${summary}.`} style={{ minWidth: 520, fontFamily: "IBM Plex Mono, monospace" }}>
+          {[0, 25, 50, 75, 100].map((v) => (
+            <g key={v}>
+              <line x1={L} x2={R} y1={y(v)} y2={y(v)} stroke="#3A3A42" />
+              <text x={L - 12} y={y(v) + 4} textAnchor="end" fill="#9A9AA2" fontSize={12}>{v}</text>
+            </g>
+          ))}
+          {points.map((p, i) => (
+            <text key={i} x={x(i)} y={318} textAnchor="middle" fill="#9A9AA2" fontSize={12}>{fmtDate(p.date).slice(0, 6)}</text>
+          ))}
+          {CATEGORIES.map((c) => (
+            <g key={c}>
+              <polyline points={points.map((p, i) => `${x(i)},${y(p.scores[c] ?? 0)}`).join(" ")} fill="none" stroke={CAT_COLOR[c]} strokeWidth={2.5} strokeDasharray={CAT_DASH[c]} />
+              {points.map((p, i) => (
+                <rect key={i} x={x(i) - 4} y={y(p.scores[c] ?? 0) - 4} width={8} height={8} fill={CAT_COLOR[c]} stroke="#0B0B0D" strokeWidth={2} />
+              ))}
+              <text x={R + 14} y={labelYs.find((l) => l.c === c)!.y} fill="#EDEDED" fontSize={13}>{last.scores[c] ?? "–"} {CATEGORY_LABEL[c].toUpperCase()}</text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <details style={{ marginTop: 12 }}>
+        <summary className="btn" style={{ display: "inline-flex", listStyle: "none" }}>Show as table</summary>
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table className="data">
+            <thead><tr><th scope="col">AUDIT</th>{CATEGORIES.map((c) => <th key={c} scope="col">{CATEGORY_LABEL[c].toUpperCase()}</th>)}</tr></thead>
+            <tbody>
+              {points.map((p, i) => (
+                <tr key={i}><th scope="row">{fmtDate(p.date)}</th>{CATEGORIES.map((c) => <td key={c}>{p.scores[c] ?? "–"}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </>
+  );
+}

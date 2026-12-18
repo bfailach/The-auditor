@@ -1,0 +1,60 @@
+# Manual only. Nothing deploys on push. Needs the one-time setup in deploy/README.md
+# (Workload Identity Federation, Artifact Registry repo, secrets) before the first run.
+name: Deploy to Cloud Run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: the-auditor-518100
+  REGION: us-central1
+  REPO: auditor
+  SERVICE: auditor-web
+  JOB: audit-worker
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+      - name: Build and push images
+        run: |
+          IMG=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}
+          docker build -f apps/worker/Dockerfile -t $IMG/worker:${GITHUB_SHA} .
+          docker build -f apps/web/Dockerfile -t $IMG/web:${GITHUB_SHA} .
+          docker push $IMG/worker:${GITHUB_SHA}
+          docker push $IMG/web:${GITHUB_SHA}
+      - name: Update the audit job
+        run: |
+          gcloud run jobs deploy ${JOB} --region ${REGION} \
+            --image ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/worker:${GITHUB_SHA} \
+            --service-account audit-worker@${PROJECT_ID}.iam.gserviceaccount.com \
+            --cpu 2 --memory 2Gi --task-timeout 15m --max-retries 1 --tasks 1 \
+            --set-secrets DATABASE_URL=database-url:latest
+      - name: Deploy the web service
+        run: |
+          gcloud run deploy ${SERVICE} --region ${REGION} \
+            --image ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/web:${GITHUB_SHA} \
+            --service-account auditor-web@${PROJECT_ID}.iam.gserviceaccount.com \
+            --cpu 1 --memory 512Mi --min-instances 0 --max-instances 2 --allow-unauthenticated \
+            --set-env-vars AUDIT_LAUNCHER=cloudrun,GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${REGION},AUDIT_JOB_NAME=${JOB} \
+            --set-secrets DATABASE_URL=database-url:latest,VISITOR_SALT=visitor-salt:latest
+      - name: Keep only the last 2 images
+        run: |
+          for name in worker web; do
+            gcloud artifacts docker images list ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/$name \
+              --sort-by=~UPDATE_TIME --format='value(version)' | tail -n +3 | while read d; do
+              gcloud artifacts docker images delete ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/$name@$d --quiet --delete-tags
+            done
+          done

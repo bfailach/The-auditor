@@ -1,0 +1,182 @@
+import http from "node:http";
+import net from "node:net";
+import { checkTarget, type TargetPolicy } from "./target.ts";
+
+/**
+ * A tiny forward proxy that every byte the audit sends must pass through: Chromium
+ * (all tabs, including the one Lighthouse opens, redirects, subresources, workers and
+ * WebSockets) and the worker's own fetches. For each new connection it resolves the
+ * host, refuses private and internal addresses, then connects to the IP it checked.
+ * Checking at this single choke point is what makes "check every hop" hold.
+ */
+export interface GuardOptions extends TargetPolicy {
+  /**
+   * Development only: chain through another HTTP proxy (e.g. a corporate or sandbox
+   * egress proxy). The guard still checks every host first, but the upstream proxy
+   * then resolves the name again, so DNS-rebinding protection is weaker. Never set
+   * in production.
+   */
+  upstreamProxy?: string;
+  connectTimeoutMs?: number;
+}
+
+export interface BlockedRequest {
+  target: string;
+  reason: string;
+  kind: "private" | "unresolved" | "port";
+}
+
+export interface GuardProxy {
+  port: number;
+  url: string;
+  blocked: BlockedRequest[];
+  stats: { connections: number };
+  close(): Promise<void>;
+}
+
+function splitHostPort(authority: string, defaultPort: number): { host: string; port: number } {
+  const m = authority.match(/^\[([^\]]+)\](?::(\d+))?$/) ?? authority.match(/^([^:]+)(?::(\d+))?$/);
+  if (!m) throw new Error(`bad authority ${authority}`);
+  return { host: m[1]!, port: m[2] ? Number(m[2]) : defaultPort };
+}
+
+function connectUpstream(upstream: URL, host: string, port: number, timeoutMs: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: upstream.hostname,
+      port: Number(upstream.port || 80),
+      method: "CONNECT",
+      path: `${host.includes(":") ? `[${host}]` : host}:${port}`,
+      headers: { host: `${host}:${port}` },
+      timeout: timeoutMs,
+    });
+    req.once("connect", (res, socket) => {
+      if (res.statusCode === 200) resolve(socket);
+      else {
+        socket.destroy();
+        reject(new Error(`upstream proxy refused ${host}:${port} (${res.statusCode})`));
+      }
+    });
+    req.once("timeout", () => req.destroy(new Error("upstream proxy timeout")));
+    req.once("error", reject);
+    req.end();
+  });
+}
+
+function connectDirect(address: string, port: number, timeoutMs: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host: address, port });
+    const timer = setTimeout(() => sock.destroy(new Error("connect timeout")), timeoutMs);
+    sock.once("connect", () => {
+      clearTimeout(timer);
+      resolve(sock);
+    });
+    sock.once("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+export async function startGuardProxy(opts: GuardOptions = {}): Promise<GuardProxy> {
+  const blocked: BlockedRequest[] = [];
+  const stats = { connections: 0 };
+  const timeoutMs = opts.connectTimeoutMs ?? 15_000;
+  const upstream = opts.upstreamProxy ? new URL(opts.upstreamProxy) : null;
+  const sockets = new Set<net.Socket>();
+
+  async function open(host: string, port: number): Promise<net.Socket> {
+    const check = await checkTarget(host, port, opts);
+    if (!check.ok) {
+      const kind = /does not resolve/.test(check.reason) ? "unresolved" : /^port/.test(check.reason) ? "port" : "private";
+      blocked.push({ target: `${host}:${port}`, reason: check.reason, kind });
+      throw Object.assign(new Error(check.reason), { blocked: true });
+    }
+    stats.connections++;
+    const sock = upstream
+      ? await connectUpstream(upstream, host, port, timeoutMs)
+      : await connectDirect(check.address, port, timeoutMs);
+    sockets.add(sock);
+    sock.once("close", () => sockets.delete(sock));
+    return sock;
+  }
+
+  const server = http.createServer(async (req, res) => {
+    // Plain-HTTP proxying: the request line carries an absolute URL.
+    let target: URL;
+    try {
+      target = new URL(req.url ?? "");
+      if (target.protocol !== "http:") throw new Error("only http in absolute form");
+    } catch {
+      res.writeHead(400).end("absolute http URL required");
+      return;
+    }
+    const { host, port } = splitHostPort(target.host, 80);
+    let sock: net.Socket;
+    try {
+      sock = await open(host, port);
+    } catch (e: any) {
+      res.writeHead(e?.blocked ? 403 : 502, { "content-type": "text/plain", "x-auditor-blocked": e?.blocked ? "1" : "0" });
+      res.end(String(e?.message ?? e));
+      return;
+    }
+    const headers: http.OutgoingHttpHeaders = { ...req.headers, host: target.host, connection: "close" };
+    delete headers["proxy-connection"];
+    delete headers["proxy-authorization"];
+    const out = http.request({
+      method: req.method,
+      path: target.pathname + target.search,
+      headers,
+      createConnection: () => sock,
+    });
+    out.on("response", (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    });
+    out.on("error", () => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    req.pipe(out);
+  });
+
+  server.on("connect", async (req, client: net.Socket, head) => {
+    sockets.add(client);
+    client.once("close", () => sockets.delete(client));
+    client.on("error", () => {});
+    let host: string, port: number;
+    try {
+      ({ host, port } = splitHostPort(req.url ?? "", 443));
+    } catch {
+      client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+      return;
+    }
+    let up: net.Socket;
+    try {
+      up = await open(host, port);
+    } catch (e: any) {
+      client.end(`HTTP/1.1 ${e?.blocked ? "403 Forbidden" : "502 Bad Gateway"}\r\nx-auditor-blocked: ${e?.blocked ? 1 : 0}\r\n\r\n`);
+      return;
+    }
+    up.on("error", () => client.destroy());
+    client.on("error", () => up.destroy());
+    client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    if (head?.length) up.write(head);
+    up.pipe(client);
+    client.pipe(up);
+  });
+
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as net.AddressInfo).port;
+  return {
+    port,
+    url: `http://127.0.0.1:${port}`,
+    blocked,
+    stats,
+    close: () =>
+      new Promise((resolve) => {
+        for (const s of sockets) s.destroy();
+        server.close(() => resolve());
+      }),
+  };
+}

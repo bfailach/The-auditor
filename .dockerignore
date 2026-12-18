@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+.git
+.scratch
+bench/results
+*.md
+!README.md
+.env
+.env.*

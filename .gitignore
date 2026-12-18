@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+bench/results/*.json
+!bench/results/.gitkeep
+.scratch/
+next-env.d.ts

@@ -34,8 +34,8 @@ jobs:
       - name: Build and push images
         run: |
           IMG=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}
-          docker build -f apps/worker/Dockerfile -t $IMG/worker:${GITHUB_SHA} .
-          docker build -f apps/web/Dockerfile -t $IMG/web:${GITHUB_SHA} .
+          docker build --provenance=false --sbom=false -f apps/worker/Dockerfile -t $IMG/worker:${GITHUB_SHA} .
+          docker build --provenance=false --sbom=false -f apps/web/Dockerfile -t $IMG/web:${GITHUB_SHA} .
           docker push $IMG/worker:${GITHUB_SHA}
           docker push $IMG/web:${GITHUB_SHA}
       - name: Update the audit job
@@ -54,10 +54,15 @@ jobs:
             --set-env-vars AUDIT_LAUNCHER=cloudrun,GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${REGION},AUDIT_JOB_NAME=${JOB} \
             --set-secrets DATABASE_URL=database-url:latest,VISITOR_SALT=visitor-salt:latest
       - name: Keep only the last 2 images
+        # Housekeeping only: the new version is already live, so a failure here shouldn't fail the deploy.
+        continue-on-error: true
         run: |
+          # Only tagged images count. Untagged entries are pieces of a tagged image (such as the
+          # attestations the first builds pushed), and deleting them on their own fails.
           for name in worker web; do
             gcloud artifacts docker images list ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/$name \
-              --sort-by=~UPDATE_TIME --format='value(version)' | tail -n +3 | while read d; do
+              --include-tags --sort-by=~UPDATE_TIME --format='value(version,tags)' \
+              | awk 'NF>1 {print $1}' | tail -n +3 | while read d; do
               gcloud artifacts docker images delete ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/$name@$d --quiet --delete-tags
             done
           done

@@ -30,6 +30,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 /** Cancel a queued or running audit (the worker checks between pages). */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  await cancelAudit(id, visitorHash(req.headers));
+  if (!(await cancelAudit(id, visitorHash(req.headers))))
+    return NextResponse.json({ error: "Only the person who started an audit can cancel it, and only while it runs." }, { status: 403 });
   return new NextResponse(null, { status: 204 });
 }

@@ -1,10 +1,12 @@
 import net from "node:net";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import lighthouse from "lighthouse";
 import robotsParser from "robots-parser";
 import semver from "semver";
 import {
+  CATEGORIES,
+  CATEGORY_LABEL,
   grade,
   overallScore,
   scoreCategories,
@@ -21,7 +23,8 @@ import { checkTarget, parseAuditUrl, startGuardProxy, type GuardProxy } from "@a
 import { MemorySampler } from "./memory.ts";
 import { inspectTls, makeSafeFetch, type SafeFetch } from "./fetch.ts";
 import { FindingSet } from "./findings.ts";
-import { COLLECT_PAGE_FACTS, LOAD_TIME_MS, type PageFacts } from "./in-page.ts";
+import { COLLECT_PAGE_FACTS, LOAD_TIME_MS, readPageFacts, type PageFacts } from "./in-page.ts";
+import { launchChromium } from "./browser.ts";
 
 export const BOT_NAME = "TheAuditor";
 export const BOT_INFO_URL = "https://github.com/bfailach/the-auditor";
@@ -40,6 +43,10 @@ export interface RunOptions {
   skipLighthouse?: boolean;
   /** Most links to check for "broken links". */
   maxLinkChecks?: number;
+  /** The whole audit stops after this long. Default 8 minutes, well inside the job's own limit. */
+  maxDurationMs?: number;
+  /** Most bytes the audit may download. Default 300 MB. */
+  maxTotalBytes?: number;
   onLog?: (line: LogLine) => void | Promise<void>;
   onProgress?: (percent: number, stage: string, pagesDone: number, pagesTotal: number) => void | Promise<void>;
   /** Called after each category finishes, with problems found so far (for the live screen). */
@@ -73,11 +80,66 @@ const pathOf = (u: string) => {
   return url.pathname + url.search;
 };
 
+/** Rejects if `work` takes longer than `ms`. Nothing inside a hostile page can be trusted to return. */
+async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    work.catch(() => {}); // it may still fail later, with nobody listening
+  }
+}
+
+const EVALUATE_MS = 15_000;
+const AXE_MS = 45_000;
+const LIGHTHOUSE_MS = 120_000;
+
+interface Resources {
+  guard: GuardProxy | null;
+  browser: Browser | null;
+  memory: MemorySampler;
+  expired: boolean;
+}
+
+/**
+ * Runs one audit with a deadline. Closing the browser and the guard is what actually
+ * stops the work: any step still waiting on a page fails as soon as they are gone.
+ */
 export async function runAudit(inputUrl: string, opts: RunOptions = {}): Promise<AuditResult> {
+  const res: Resources = { guard: null, browser: null, memory: new MemorySampler(), expired: false };
+  const maxMs = opts.maxDurationMs ?? 8 * 60_000;
+  let timer: NodeJS.Timeout | undefined;
+  const work = executeAudit(inputUrl, opts, res);
+  work.catch(() => {});
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          res.expired = true;
+          reject(new AuditRefused("The site took too long to audit, so the auditor stopped."));
+        }, maxMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    res.memory.stop();
+    await Promise.race([res.browser?.close().catch(() => {}), new Promise((r) => setTimeout(r, 10_000).unref())]);
+    await res.guard?.close().catch(() => {});
+  }
+}
+
+async function executeAudit(inputUrl: string, opts: RunOptions, res: Resources): Promise<AuditResult> {
   const started = Date.now();
   const maxPages = Math.max(1, Math.min(opts.maxPages ?? 11, 25));
   const policy = { allowPrivate: !!opts.allowPrivate, trustedHosts: opts.trustedHosts, resolve: opts.resolve };
-  const memory = new MemorySampler();
+  const memory = res.memory;
   memory.start();
 
   const log = async (status: LogStatus, text: string) => {
@@ -100,281 +162,298 @@ export async function runAudit(inputUrl: string, opts: RunOptions = {}): Promise
   await log("ok", "Address resolves to a public server");
   await progress(3, "checking address");
 
-  let guard: GuardProxy | null = null;
-  let browser: Browser | null = null;
   const findings = new FindingSet();
   const pages: PageResult[] = [];
   const metrics: Metrics = {};
   let lighthousePerformance: number | null = null;
-  let blockedRequests: { target: string; reason: string }[] = [];
+  let pagesWithAxe = 0;
 
+  const guard = (res.guard = await startGuardProxy({ ...policy, upstreamProxy: opts.upstreamProxy, maxTotalBytes: opts.maxTotalBytes }));
+  const debugPort = await freePort();
+  const browser = (res.browser = await launchChromium([
+    `--remote-debugging-port=${debugPort}`,
+    `--proxy-server=${guard.url}`,
+    // Send loopback through the proxy too, so it is checked like everything else.
+    "--proxy-bypass-list=<-loopback>",
+    // Keep WebRTC from reaching local addresses outside the proxy.
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--disable-dev-shm-usage",
+  ]));
+  const baseUa = (await browser.newBrowserCDPSession()
+    .then((s) => s.send("Browser.getVersion"))
+    .then((v) => v.userAgent)
+    .catch(() => "Mozilla/5.0 HeadlessChrome")) as string;
+  const userAgent = `${baseUa} ${BOT_NAME}/0.1 (+${BOT_INFO_URL})`;
+  const safeFetch = makeSafeFetch(guard.url, userAgent);
+  const context = await browser.newContext({ userAgent, ignoreHTTPSErrors: false, serviceWorkers: "block", acceptDownloads: false });
+  await progress(5, "starting browser");
+
+  // 2. robots.txt: respect it, and note if it is missing.
+  const origin = startUrl.origin;
+  let robots: ReturnType<typeof robotsParser> | null = null;
+  let sitemapsFromRobots: string[] = [];
   try {
-    guard = await startGuardProxy({ ...policy, upstreamProxy: opts.upstreamProxy });
-    const debugPort = await freePort();
-    browser = await chromium.launch({
-      args: [
-        `--remote-debugging-port=${debugPort}`,
-        `--proxy-server=${guard.url}`,
-        // Send loopback through the proxy too, so it is checked like everything else.
-        "--proxy-bypass-list=<-loopback>",
-        // Keep WebRTC from reaching local addresses outside the proxy.
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        "--disable-dev-shm-usage",
-      ],
-    });
-    const baseUa = (await browser.newBrowserCDPSession()
-      .then((s) => s.send("Browser.getVersion"))
-      .then((v) => v.userAgent)
-      .catch(() => "Mozilla/5.0 HeadlessChrome")) as string;
-    const userAgent = `${baseUa} ${BOT_NAME}/0.1 (+${BOT_INFO_URL})`;
-    const safeFetch = makeSafeFetch(guard.url, userAgent);
-    const context = await browser.newContext({ userAgent, ignoreHTTPSErrors: false, serviceWorkers: "block" });
-    await progress(5, "starting browser");
+    const r = await safeFetch(`${origin}/robots.txt`, { timeoutMs: 8000 });
+    if (r.status === 200 && !/<html/i.test(r.text.slice(0, 500))) {
+      robots = robotsParser(`${origin}/robots.txt`, r.text);
+      sitemapsFromRobots = robots.getSitemaps();
+    } else if (r.status === 404) {
+      findings.add({ category: "seo", ruleId: "seo-robots-missing", page: "/", evidence: [`GET /robots.txt → ${r.status}`] });
+    }
+  } catch {
+    // unreachable robots.txt: treat as allow-all
+  }
+  if (robots && robots.isAllowed(startUrl.href, BOT_NAME) === false) {
+    throw new AuditRefused("This site's robots.txt asks automated tools not to visit this page, so the auditor won't.");
+  }
+  await log("ok", robots ? "robots.txt allows auditing" : "No robots.txt found; auditing politely");
+  await progress(8, "robots.txt");
 
-    // 2. robots.txt: respect it, and note if it is missing.
-    const origin = startUrl.origin;
-    let robots: ReturnType<typeof robotsParser> | null = null;
-    let sitemapsFromRobots: string[] = [];
-    try {
-      const r = await safeFetch(`${origin}/robots.txt`, { timeoutMs: 8000 });
-      if (r.status === 200 && !/<html/i.test(r.text.slice(0, 500))) {
-        robots = robotsParser(`${origin}/robots.txt`, r.text);
-        sitemapsFromRobots = robots.getSitemaps();
-      } else if (r.status === 404) {
-        findings.add({ category: "seo", ruleId: "seo-robots-missing", page: "/", evidence: [`GET /robots.txt → ${r.status}`] });
+  // 3. Open the home page and gather the pages to check.
+  const consoleErrors = new Map<string, string[]>();
+  const mixed = new Map<string, Set<string>>();
+  let currentPath = "/";
+  // Errors caused by the guard refusing a request are ours, not the site's.
+  const ownError = /ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED/;
+  const pushError = (text: string) => {
+    if (ownError.test(text)) return;
+    const list = consoleErrors.get(currentPath) ?? consoleErrors.set(currentPath, []).get(currentPath)!;
+    if (list.length < 1000) list.push(text.slice(0, 400));
+  };
+  // A fresh tab per page keeps memory flat across the crawl.
+  const openPage = async () => {
+    const p = await context.newPage();
+    // Tabs the site opens by itself (window.open) are not part of the audit.
+    p.on("popup", (popup) => void popup.close().catch(() => {}));
+    p.on("console", (m) => m.type() === "error" && pushError(m.text()));
+    p.on("pageerror", (e) => pushError(String(e.message)));
+    p.on("request", (req) => {
+      if (p.url().startsWith("https:") && req.url().startsWith("http:")) {
+        const urls = mixed.get(currentPath) ?? mixed.set(currentPath, new Set()).get(currentPath)!;
+        if (urls.size < 500) urls.add(req.url());
       }
-    } catch {
-      // unreachable robots.txt: treat as allow-all
-    }
-    if (robots && robots.isAllowed(startUrl.href, BOT_NAME) === false) {
-      throw new AuditRefused("This site's robots.txt asks automated tools not to visit this page, so the auditor won't.");
-    }
-    await log("ok", robots ? "robots.txt allows auditing" : "No robots.txt found; auditing politely");
-    await progress(8, "robots.txt");
-
-    // 3. Open the home page and gather the pages to check.
-    const consoleErrors = new Map<string, string[]>();
-    const mixed = new Map<string, Set<string>>();
-    let currentPath = "/";
-    // Errors caused by the guard refusing a request are ours, not the site's.
-    const ownError = /ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED/;
-    const pushError = (text: string) => {
-      if (ownError.test(text)) return;
-      (consoleErrors.get(currentPath) ?? consoleErrors.set(currentPath, []).get(currentPath)!).push(text);
-    };
-    // A fresh tab per page keeps memory flat across the crawl.
-    const openPage = async () => {
-      const p = await context.newPage();
-      p.on("console", (m) => m.type() === "error" && pushError(m.text()));
-      p.on("pageerror", (e) => pushError(String(e.message)));
-      p.on("request", (req) => {
-        if (p.url().startsWith("https:") && req.url().startsWith("http:")) {
-          (mixed.get(currentPath) ?? mixed.set(currentPath, new Set()).get(currentPath)!).add(req.url());
-        }
-      });
-      return p;
-    };
-    let page = await openPage();
-
-    const homeResponse = await page.goto(startUrl.href, { waitUntil: "load", timeout: 30_000 }).catch((e) => {
-      throw new AuditRefused(`The home page didn't load: ${String(e.message).split("\n")[0]}`);
     });
-    if (!homeResponse) throw new AuditRefused("The home page didn't load.");
-    if (homeResponse.status() >= 400) {
-      throw new AuditRefused(
-        `The site answered ${homeResponse.status()} to the auditor's browser${homeResponse.status() === 403 || homeResponse.status() === 429 ? ", which usually means it blocks automated visitors" : ""}. Nothing was audited.`,
-      );
-    }
-    const finalUrl = new URL(page.url());
-    if (finalUrl.origin !== origin) {
-      // Followed a redirect to another host (e.g. example.com → www.example.com): check that one too.
-      const p2 = Number(finalUrl.port || (finalUrl.protocol === "https:" ? 443 : 80));
-      const c2 = await checkTarget(finalUrl.hostname, p2, policy);
-      if (!c2.ok) throw new AuditRefused(`Refused after redirect: ${c2.reason}.`);
-    }
-    await log("ok", "Opened the home page in headless Chromium");
-    const homeFacts = (await page.evaluate(COLLECT_PAGE_FACTS)) as PageFacts;
+    return p;
+  };
+  let page = await openPage();
 
-    const toVisit: string[] = [finalUrl.href];
-    const seen = new Set([pathOf(finalUrl.href)]);
-    for (const href of homeFacts.links) {
-      if (toVisit.length >= maxPages) break;
-      let u: URL;
-      try {
-        u = new URL(href);
-      } catch {
+  const homeResponse = await page.goto(startUrl.href, { waitUntil: "load", timeout: 30_000 }).catch((e) => {
+    throw new AuditRefused(`The home page didn't load: ${String(e.message).split("\n")[0]}`);
+  });
+  if (!homeResponse) throw new AuditRefused("The home page didn't load.");
+  if (homeResponse.status() >= 400) {
+    throw new AuditRefused(
+      `The site answered ${homeResponse.status()} to the auditor's browser${homeResponse.status() === 403 || homeResponse.status() === 429 ? ", which usually means it blocks automated visitors" : ""}. Nothing was audited.`,
+    );
+  }
+  const finalUrl = new URL(page.url());
+  if (finalUrl.origin !== origin) {
+    // Followed a redirect to another host (e.g. example.com → www.example.com): check that one too.
+    const p2 = Number(finalUrl.port || (finalUrl.protocol === "https:" ? 443 : 80));
+    const c2 = await checkTarget(finalUrl.hostname, p2, policy);
+    if (!c2.ok) throw new AuditRefused(`Refused after redirect: ${c2.reason}.`);
+  }
+  await log("ok", "Opened the home page in headless Chromium");
+  const homeFacts = readPageFacts(await within(page.evaluate(COLLECT_PAGE_FACTS), EVALUATE_MS, "Reading the home page"));
+
+  const toVisit: string[] = [finalUrl.href];
+  const seen = new Set([pathOf(finalUrl.href)]);
+  for (const href of homeFacts.links) {
+    if (toVisit.length >= maxPages) break;
+    let u: URL;
+    try {
+      u = new URL(href);
+    } catch {
+      continue;
+    }
+    if (u.origin !== finalUrl.origin || SKIP_EXT.test(u.pathname)) continue;
+    u.hash = "";
+    const p = pathOf(u.href);
+    if (seen.has(p)) continue;
+    if (robots && robots.isAllowed(u.href, BOT_NAME) === false) continue;
+    seen.add(p);
+    toVisit.push(u.href);
+  }
+  await log("ok", `Found ${toVisit.length - 1} linked page${toVisit.length === 2 ? "" : "s"} to check`);
+  await progress(12, "crawling");
+
+  // 4. Security checks on the site as a whole (passive: reads headers and a few well-known paths).
+  await checkSecurity({ findings, safeFetch, guardUrl: guard.url, finalUrl, headers: await homeResponse.allHeaders(), context });
+  await log("ok", "Security: HTTPS, headers, cookies, exposed files");
+  await progress(18, "security");
+  await opts.onPartial?.({ category: "security", problems: findings.list().filter((f) => f.category === "security").length });
+
+  // 5. Each page: accessibility (axe-core), SEO facts, console errors, mixed content, libraries.
+  const allLinks = new Map<string, string>(); // link → first page it was seen on
+  const titles = new Map<string, string[]>();
+  const libraries = new Map<string, { version: string; page: string }>();
+  for (let i = 0; i < toVisit.length; i++) {
+    if (res.expired) throw new Error("audit expired");
+    if (await opts.isCancelled?.()) throw new AuditRefused("Audit cancelled.");
+    const url = toVisit[i]!;
+    const path = pathOf(url);
+    currentPath = path;
+    await progress(18 + (i / toVisit.length) * 52, "accessibility", i, toVisit.length);
+    await log("run", `Accessibility: axe-core on page ${i + 1} of ${toVisit.length} (${path})`);
+    const result: PageResult = { url, path, statusCode: null, loadMs: null, problems: 0 };
+    try {
+      if (i > 0) {
+        await within(page.close(), 5_000, "Closing a page").catch(() => {});
+        page = await openPage();
+      }
+      const resp = i === 0 ? homeResponse : await page.goto(url, { waitUntil: "load", timeout: 30_000 });
+      result.statusCode = resp?.status() ?? null;
+      const landed = new URL(page.url());
+      if (landed.origin !== finalUrl.origin) {
+        // The link redirects to another site: its problems are not this site's.
+        result.error = `Redirects to ${landed.hostname || "another address"}, which is not part of this site`;
+        pages.push(result);
         continue;
       }
-      if (u.origin !== finalUrl.origin || SKIP_EXT.test(u.pathname)) continue;
-      u.hash = "";
-      const p = pathOf(u.href);
-      if (seen.has(p)) continue;
-      if (robots && robots.isAllowed(u.href, BOT_NAME) === false) continue;
-      seen.add(p);
-      toVisit.push(u.href);
-    }
-    await log("ok", `Found ${toVisit.length - 1} linked page${toVisit.length === 2 ? "" : "s"} to check`);
-    await progress(12, "crawling");
-
-    // 4. Security checks on the site as a whole (passive: reads headers and a few well-known paths).
-    await checkSecurity({ findings, safeFetch, guardUrl: guard.url, finalUrl, headers: await homeResponse.allHeaders(), context });
-    await log("ok", "Security: HTTPS, headers, cookies, exposed files");
-    await progress(18, "security");
-    await opts.onPartial?.({ category: "security", problems: findings.list().filter((f) => f.category === "security").length });
-
-    // 5. Each page: accessibility (axe-core), SEO facts, console errors, mixed content, libraries.
-    const allLinks = new Map<string, string>(); // link → first page it was seen on
-    const titles = new Map<string, string[]>();
-    const libraries = new Map<string, { version: string; page: string }>();
-    for (let i = 0; i < toVisit.length; i++) {
-      if (await opts.isCancelled?.()) throw new AuditRefused("Audit cancelled.");
-      const url = toVisit[i]!;
-      const path = pathOf(url);
-      currentPath = path;
-      await progress(18 + (i / toVisit.length) * 52, "accessibility", i, toVisit.length);
-      await log("run", `Accessibility: axe-core on page ${i + 1} of ${toVisit.length} (${path})`);
-      const result: PageResult = { url, path, statusCode: null, loadMs: null, problems: 0 };
-      try {
-        if (i > 0) {
-          await page.close().catch(() => {});
-          page = await openPage();
-        }
-        const resp = i === 0 ? homeResponse : await page.goto(url, { waitUntil: "load", timeout: 30_000 });
-        result.statusCode = resp?.status() ?? null;
-        result.loadMs = (await page.evaluate(LOAD_TIME_MS).catch(() => null)) as number | null;
-        if (result.statusCode && result.statusCode >= 400) {
-          findings.add({ category: "seo", ruleId: "seo-broken-links", page: "/", evidence: [`${path} → ${result.statusCode}`] });
-          pages.push(result);
-          continue;
-        }
-        const facts = i === 0 ? homeFacts : ((await page.evaluate(COLLECT_PAGE_FACTS)) as PageFacts);
-        const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-        for (const v of axe.violations) {
-          findings.add({
-            category: "accessibility",
-            ruleId: v.id,
-            severity: axeSeverity(v.impact),
-            page: path,
-            count: v.nodes.length,
-            evidence: v.nodes.slice(0, 4).map((n) => n.html),
-            fallbackTitle: v.help,
-            reference: v.tags.find((t) => /^wcag\d{3,}$/.test(t))?.replace(/^wcag(\d)(\d)(\d+)$/, "WCAG $1.$2.$3"),
-            helpUrl: v.helpUrl,
-          });
-        }
-        seoChecks(findings, facts, path, finalUrl.protocol);
-        if (facts.title) titles.set(facts.title, [...(titles.get(facts.title) ?? []), path]);
-        for (const l of facts.links) if (!allLinks.has(l)) allLinks.set(l, path);
-        for (const [name, version] of facts.libraries) if (!libraries.has(name)) libraries.set(name, { version, page: path });
-      } catch (e: any) {
-        result.error = String(e?.message ?? e).split("\n")[0];
-        await log("warn", `Couldn't check ${path}: ${result.error}`);
+      const loadMs = await within(page.evaluate(LOAD_TIME_MS), EVALUATE_MS, "Reading the page").catch(() => null);
+      result.loadMs = typeof loadMs === "number" && Number.isFinite(loadMs) && loadMs >= 0 ? Math.min(Math.round(loadMs), 600_000) : null;
+      if (result.statusCode && result.statusCode >= 400) {
+        findings.add({ category: "seo", ruleId: "seo-broken-links", page: "/", evidence: [`${path} → ${result.statusCode}`] });
+        pages.push(result);
+        continue;
       }
-      pages.push(result);
-    }
-    for (const [path, errs] of consoleErrors) {
-      findings.add({ category: "seo", ruleId: "bp-console-errors", page: path, count: errs.length, evidence: errs.slice(0, 3) });
-    }
-    for (const [path, urls] of mixed) {
-      findings.add({ category: "security", ruleId: "sec-mixed-content", page: path, count: urls.size, evidence: [...urls].slice(0, 4) });
-    }
-    for (const [title, paths] of titles) {
-      if (paths.length > 1) for (const p of paths) findings.add({ category: "seo", ruleId: "seo-title-duplicate", page: p, count: 1, evidence: [title] });
-    }
-    for (const [name, { version, page: p }] of libraries) {
-      for (const v of VULNERABLE_LIBRARIES[name] ?? []) {
-        if (semver.valid(semver.coerce(version)) && semver.satisfies(semver.coerce(version)!, v.range)) {
-          findings.add({
-            category: "security",
-            ruleId: "sec-vulnerable-library",
-            page: p,
-            evidence: [`${name} ${version}: ${v.summary} (${v.advisory}); fixed in ${v.fixedIn}`],
-            reference: v.advisory,
-          });
-          break;
-        }
+      const facts = i === 0 ? homeFacts : readPageFacts(await within(page.evaluate(COLLECT_PAGE_FACTS), EVALUATE_MS, "Reading the page"));
+      const axe = await within(new AxeBuilder({ page }).withTags(AXE_TAGS).analyze(), AXE_MS, "The accessibility check");
+      pagesWithAxe++;
+      for (const v of axe.violations) {
+        findings.add({
+          category: "accessibility",
+          ruleId: v.id,
+          severity: axeSeverity(v.impact),
+          page: path,
+          count: v.nodes.length,
+          evidence: v.nodes.slice(0, 4).map((n) => n.html),
+          fallbackTitle: v.help,
+          reference: v.tags.find((t) => /^wcag\d{3,}$/.test(t))?.replace(/^wcag(\d)(\d)(\d+)$/, "WCAG $1.$2.$3"),
+          helpUrl: v.helpUrl,
+        });
       }
+      seoChecks(findings, facts, path, resp?.headers()["x-robots-tag"]);
+      if (facts.title) titles.set(facts.title, [...(titles.get(facts.title) ?? []), path]);
+      for (const l of facts.links) if (!allLinks.has(l)) allLinks.set(l, path);
+      for (const [name, version] of facts.libraries) if (!libraries.has(name)) libraries.set(name, { version, page: path });
+    } catch (e: any) {
+      result.error = String(e?.message ?? e).split("\n")[0];
+      await log("warn", `Couldn't check ${path}: ${result.error}`);
     }
-    await log("ok", `Accessibility and SEO checked on ${pages.length} page${pages.length === 1 ? "" : "s"}`);
-    await opts.onPartial?.({ category: "accessibility", problems: findings.list().filter((f) => f.category === "accessibility").length });
-    await page.close();
-
-    // 6. Site-wide SEO: sitemap and broken links.
-    await progress(72, "seo");
-    await log("run", "SEO: links, sitemap, canonical tags");
-    await siteSeo({ findings, safeFetch, finalUrl, sitemapsFromRobots, allLinks, maxLinkChecks: opts.maxLinkChecks ?? 40 });
-    await log("ok", "SEO: links, sitemap, canonical tags");
-    await opts.onPartial?.({ category: "seo", problems: findings.list().filter((f) => f.category === "seo").length });
-
-    // 7. Performance: Lighthouse on the home page (one page; it takes 10 to 30 seconds).
-    if (!opts.skipLighthouse) {
-      await progress(80, "performance");
-      await log("run", "Performance: Lighthouse on the home page");
-      try {
-        const lh = await lighthouse(finalUrl.href, { port: debugPort, output: "json", logLevel: "error", onlyCategories: ["performance"] });
-        const lhr = lh?.lhr;
-        if (lhr?.runtimeError) throw new Error(lhr.runtimeError.message);
-        if (lhr) {
-          lighthousePerformance = lhr.categories.performance?.score != null ? lhr.categories.performance.score * 100 : null;
-          const a = lhr.audits;
-          metrics.lcpMs = a["largest-contentful-paint"]?.numericValue;
-          metrics.cls = a["cumulative-layout-shift"]?.numericValue;
-          metrics.tbtMs = a["total-blocking-time"]?.numericValue;
-          metrics.fcpMs = a["first-contentful-paint"]?.numericValue;
-          metrics.speedIndexMs = a["speed-index"]?.numericValue;
-          metrics.transferBytes = a["total-byte-weight"]?.numericValue;
-          perfFindings(findings, lhr.audits, pathOf(finalUrl.href));
-          await log("ok", `Performance: Lighthouse score ${Math.round(lighthousePerformance ?? 0)}`);
-        }
-      } catch (e: any) {
-        await log("warn", `Lighthouse didn't finish: ${String(e?.message ?? e).split("\n")[0]}`);
-      }
-      await opts.onPartial?.({ category: "performance", problems: findings.list().filter((f) => f.category === "performance").length });
-    }
-
-    // 8. Score.
-    await progress(97, "scoring");
-    const list = sortFindings(findings.list());
-    for (const p of pages) p.problems = list.filter((f) => f.pages.includes(p.path)).length;
-    const scores = scoreCategories(list, lighthousePerformance);
-    const overall = overallScore(scores);
-    const refused = guard.blocked.filter((b) => b.kind !== "unresolved").length;
-    blockedRequests = guard.blocked.filter((b) => b.kind !== "unresolved");
-    if (refused) await log("warn", `Blocked ${refused} request${refused === 1 ? "" : "s"} to private or internal addresses`);
-    await log("ok", "Scoring and writing the report");
-    memory.stop();
-    const mem = memory.report();
-    return {
-      url: startUrl.href,
-      finalUrl: finalUrl.href,
-      pages,
-      findings: list,
-      scores,
-      overall,
-      grade: grade(overall),
-      metrics,
-      durationMs: Date.now() - started,
-      peakMemoryMb: mem.peakTreeRssMb,
-      memory: mem,
-      blockedRequests,
-    };
-  } finally {
-    memory.stop();
-    await browser?.close().catch(() => {});
-    await guard?.close().catch(() => {});
+    pages.push(result);
   }
+  for (const [path, errs] of consoleErrors) {
+    findings.add({ category: "seo", ruleId: "bp-console-errors", page: path, count: errs.length, evidence: errs.slice(0, 3) });
+  }
+  for (const [path, urls] of mixed) {
+    findings.add({ category: "security", ruleId: "sec-mixed-content", page: path, count: urls.size, evidence: [...urls].slice(0, 4) });
+  }
+  for (const [title, paths] of titles) {
+    if (paths.length > 1) for (const p of paths) findings.add({ category: "seo", ruleId: "seo-title-duplicate", page: p, count: 1, evidence: [title] });
+  }
+  for (const [name, { version, page: p }] of libraries) {
+    for (const v of VULNERABLE_LIBRARIES[name] ?? []) {
+      if (semver.valid(semver.coerce(version)) && semver.satisfies(semver.coerce(version)!, v.range)) {
+        findings.add({
+          category: "security",
+          ruleId: "sec-vulnerable-library",
+          page: p,
+          evidence: [`${name} ${version}: ${v.summary} (${v.advisory}); fixed in ${v.fixedIn}`],
+          reference: v.advisory,
+        });
+        break;
+      }
+    }
+  }
+  await log(pagesWithAxe ? "ok" : "warn", `Accessibility and SEO checked on ${pagesWithAxe} page${pagesWithAxe === 1 ? "" : "s"}`);
+  await opts.onPartial?.({ category: "accessibility", problems: findings.list().filter((f) => f.category === "accessibility").length });
+  await within(page.close(), 5_000, "Closing a page").catch(() => {});
+
+  // 6. Site-wide SEO: sitemap and broken links.
+  await progress(72, "seo");
+  await log("run", "SEO: links, sitemap, canonical tags");
+  await siteSeo({ findings, safeFetch, finalUrl, sitemapsFromRobots, allLinks, maxLinkChecks: opts.maxLinkChecks ?? 40 });
+  await log("ok", "SEO: links, sitemap, canonical tags");
+  await opts.onPartial?.({ category: "seo", problems: findings.list().filter((f) => f.category === "seo").length });
+
+  // 7. Performance: Lighthouse on the home page (one page; it takes 10 to 30 seconds).
+  if (!opts.skipLighthouse) {
+    await progress(80, "performance");
+    await log("run", "Performance: Lighthouse on the home page");
+    try {
+      const lh = await within(
+        lighthouse(finalUrl.href, { port: debugPort, output: "json", logLevel: "error", onlyCategories: ["performance"] }),
+        LIGHTHOUSE_MS,
+        "Lighthouse",
+      );
+      const lhr = lh?.lhr;
+      if (lhr?.runtimeError) throw new Error(lhr.runtimeError.message);
+      if (lhr) {
+        lighthousePerformance = lhr.categories.performance?.score != null ? lhr.categories.performance.score * 100 : null;
+        const a = lhr.audits;
+        metrics.lcpMs = a["largest-contentful-paint"]?.numericValue;
+        metrics.cls = a["cumulative-layout-shift"]?.numericValue;
+        metrics.tbtMs = a["total-blocking-time"]?.numericValue;
+        metrics.fcpMs = a["first-contentful-paint"]?.numericValue;
+        metrics.speedIndexMs = a["speed-index"]?.numericValue;
+        metrics.transferBytes = a["total-byte-weight"]?.numericValue;
+        perfFindings(findings, lhr.audits, pathOf(finalUrl.href));
+        await log(
+          lighthousePerformance == null ? "warn" : "ok",
+          lighthousePerformance == null ? "Performance: Lighthouse gave no score" : `Performance: Lighthouse score ${Math.round(lighthousePerformance)}`,
+        );
+      }
+    } catch (e: any) {
+      await log("warn", `Lighthouse didn't finish: ${String(e?.message ?? e).split("\n")[0]}`);
+    }
+    await opts.onPartial?.({ category: "performance", problems: findings.list().filter((f) => f.category === "performance").length });
+  }
+
+  // 8. Score.
+  await progress(97, "scoring");
+  const list = sortFindings(findings.list());
+  for (const p of pages) p.problems = list.filter((f) => f.pages.includes(p.path)).length;
+  const scores = scoreCategories(list, lighthousePerformance, pagesWithAxe === 0 ? ["accessibility"] : []);
+  for (const c of CATEGORIES) if (scores[c] == null) await log("warn", `${CATEGORY_LABEL[c]} could not be measured, so it doesn't count towards the overall score`);
+  const overall = overallScore(scores);
+  const blockedRequests = guard.blocked.filter((b) => b.kind === "private" || b.kind === "port");
+  const internal = blockedRequests.filter((b) => b.kind === "private").length;
+  if (internal) await log("warn", `Blocked ${internal} request${internal === 1 ? "" : "s"} to private or internal addresses`);
+  if (guard.blocked.some((b) => b.kind === "limit")) await log("warn", "The site reached the auditor's download limit, so some files were not loaded");
+  await log("ok", "Scoring and writing the report");
+  memory.stop();
+  const mem = memory.report();
+  return {
+    url: startUrl.href,
+    finalUrl: finalUrl.href,
+    pages,
+    findings: list,
+    scores,
+    overall,
+    grade: grade(overall),
+    metrics,
+    durationMs: Date.now() - started,
+    peakMemoryMb: mem.peakTreeRssMb,
+    memory: mem,
+    blockedRequests,
+  };
 }
 
-function seoChecks(findings: FindingSet, f: PageFacts, path: string, protocol: string) {
+const NOINDEX = /\b(noindex|none)\b/i;
+
+function seoChecks(findings: FindingSet, f: PageFacts, path: string, robotsHeader: string | undefined) {
   if (!f.title?.trim()) findings.add({ category: "seo", ruleId: "seo-title-missing", page: path });
   else if (f.title.trim().length < 10 || f.title.trim().length > 65)
     findings.add({ category: "seo", ruleId: "seo-title-length", page: path, evidence: [`"${f.title.trim()}" (${f.title.trim().length} characters)`] });
   if (!f.description?.trim()) findings.add({ category: "seo", ruleId: "seo-description-missing", page: path });
   if (!f.viewport) findings.add({ category: "seo", ruleId: "seo-viewport-missing", page: path });
   if (!f.canonical) findings.add({ category: "seo", ruleId: "seo-canonical-missing", page: path });
-  if (f.robots && /noindex/i.test(f.robots)) findings.add({ category: "seo", ruleId: "seo-noindex", page: path, evidence: [f.robots] });
+  if (f.robots && NOINDEX.test(f.robots)) findings.add({ category: "seo", ruleId: "seo-noindex", page: path, evidence: [f.robots] });
+  // "googlebot: noindex" only speaks to one crawler, but it is worth the same warning.
+  else if (robotsHeader && NOINDEX.test(robotsHeader))
+    findings.add({ category: "seo", ruleId: "seo-noindex", page: path, evidence: [`X-Robots-Tag: ${robotsHeader}`] });
   if (f.h1Count === 0) findings.add({ category: "seo", ruleId: "seo-h1-missing", page: path });
-  void protocol;
 }
 
 async function checkSecurity(args: {

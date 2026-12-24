@@ -33,7 +33,7 @@
 
 The auditor is a website checker for people who aren't specialists. You paste an address, and a real headless browser opens your home page and up to 10 pages it links to. About a minute later you get one report: an overall grade, a score for each of the four areas, and every problem found, worst first.
 
-Each problem says what's wrong, why it matters, who it affects and where it was seen, with a before/after code fix from a hand-written library of 60+ entries. Every report has its own share link, and a re-audit shows what got fixed, what's new and how each score moved.
+Each problem says what's wrong, why it matters, who it affects and where it was seen, with a before/after code fix from a hand-written library of 60+ entries. Every report has its own share link, and a re-audit shows what got fixed, what's new and how each score moved. An automated report is a starting point: it doesn't replace a manual accessibility review or a security test.
 
 ## What it checks
 
@@ -46,7 +46,7 @@ Each problem says what's wrong, why it matters, who it affects and where it was 
 
 - **Accessibility**: axe-core 4.14 with WCAG 2.2 AA tags, on every page crawled.
 - **Performance**: Lighthouse 13 on the home page, as a mid-range phone: LCP, CLS, TBT (the lab stand-in for INP), render-blocking files, heavy images, unused JS and CSS, caching and compression.
-- **Security**, passive only: HTTPS and certificate, HSTS, CSP, framing, nosniff, referrer policy, server version headers, cookie flags, mixed content, exposed `/.git` and `/.env`, and known-vulnerable versions of jQuery, jQuery UI, Bootstrap, AngularJS, Lodash, Moment, Handlebars and DOMPurify, read from the page itself and matched against named CVEs.
+- **Security**, passive only: HTTPS and certificate, HSTS, CSP, framing, nosniff, referrer policy, server version headers, cookie flags, mixed content, exposed `/.git` and `/.env`, and known-vulnerable versions of jQuery, jQuery UI, Bootstrap, AngularJS, Lodash, Moment, Handlebars and DOMPurify, read from the page itself and matched against named CVEs. This is a version match: it doesn't test whether the flaw can be exploited on that site.
 - **SEO and best practice**: titles (missing, length, duplicates), meta description, viewport, canonical, noindex, h1, robots.txt, sitemap, broken links (up to 40) and console errors.
 
 </details>
@@ -58,7 +58,8 @@ Each problem says what's wrong, why it matters, who it affects and where it was 
 | --- | --- |
 | Each category | Starts at 100 and loses 20 / 10 / 3 points per distinct critical / serious / minor problem |
 | Performance | Lighthouse's own score |
-| Overall | The average of the four |
+| Overall | The average of the categories that were measured |
+| Not measured | If Lighthouse or axe can't finish, that category has no score and is left out of the average |
 | Grade | A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, else F |
 
 The same rules are on the site's [How it scores](https://auditor-web-520930338841.us-central1.run.app/how) page.
@@ -91,11 +92,14 @@ An audit peaks at about **0.8 to 1.4 GB** of memory, worker and all Chromium pro
 
 ## Safety
 
-The auditor fetches addresses that strangers type, from inside a cloud account, so it's built so it can't be turned against private networks or the cloud it runs in.
+The auditor fetches addresses that strangers type, from inside a cloud account. These controls keep an audit away from private networks and from the cloud it runs in, and stop one site from using up the worker.
 
-- **Resolve, then check, then connect.** A guard proxy inside the worker ([`guard-proxy.ts`](packages/core/src/net/guard-proxy.ts)) handles *every* connection: all Chromium tabs (Lighthouse's included), redirects, subresources, WebSockets and the worker's own fetches. It refuses private, loopback, link-local, CGNAT, reserved and IPv6 private or embedded-IPv4 addresses, and only allows ports 80 and 443. It then connects to the IP it checked, so DNS rebinding can't swap the answer.
-- **The metadata server is off limits.** `169.254.169.254` and names like `metadata.google.internal` are refused, on every redirect too, and the job's service account can only write logs.
+- **Resolve, then check, then connect.** A guard proxy inside the worker ([`guard-proxy.ts`](packages/core/src/net/guard-proxy.ts)) handles *every* connection: all Chromium tabs (Lighthouse's included), redirects, subresources, WebSockets and the worker's own fetches. It refuses private, loopback, link-local, CGNAT, reserved and IPv6 addresses outside the public range, and only allows ports 80 and 443. It then connects to the IP it checked, so DNS rebinding can't swap the answer.
+- **The metadata server is off limits.** `169.254.169.254` and names like `metadata.google.internal` are refused, on every redirect too, and the job's service account can only write logs and read the database secret.
 - **Loopback goes through the guard too.** Chromium starts with `--proxy-bypass-list=<-loopback>`, and WebRTC is limited to proxied traffic.
+- **Limits on each audit**: 8 minutes in total, 300 MB downloaded, 256 connections at once and a time limit on every script that runs in the page. Downloads are refused, pop-ups are closed and redirects to another site aren't audited.
+- **Chromium's sandbox.** The worker runs as a non-root user and starts Chromium with its sandbox. Where the kernel doesn't allow it, the default (`AUDITOR_CHROMIUM_SANDBOX=auto`) logs a warning and continues without it; `require` refuses to audit.
+- **Reports aren't listed.** Anyone with a report's link can open it, and search engines are told not to index it. History and comparisons only include audits by the same visitor.
 - **Rate limits**: 3 audits per visitor per hour, 50 a day site-wide and 3 running at once, checked in one locked transaction. Visitors are known by a salted hash, never a raw IP.
 - **Polite**: passive checks only, no attack traffic. It respects robots.txt and says who it is: `… TheAuditor/0.1 (+https://github.com/bfailach/the-auditor)`.
 
@@ -155,11 +159,13 @@ Behind a corporate proxy, set `AUDITOR_UPSTREAM_PROXY` (development only: it wea
 
 ```sh
 npm test            # unit tests and the guard proxy tests
+TEST_DATABASE_URL=postgres://… npm test   # also the queue and report tests; they delete every audit in it, so use a throwaway database
 npm run typecheck
 npm run bench       # fixture benchmark, writes bench/results/latest.json
+npm run test:hostile   # pages built to hang, flood or trick the worker
 ```
 
-CI runs all three, plus a production build, on every pull request.
+CI runs all of them, plus a production build, on every pull request.
 
 ### Deploying
 
@@ -177,7 +183,7 @@ packages/
 db/schema.sql   audits (also the queue), pages, scores, findings
 bench/          Fixture site with planted problems, and the benchmark that counts them
 deploy/         Cloud Run setup for project the-auditor-518100
-docs/           README images, and readme_art.py, which draws them
+docs/           README images, readme_art.py, which draws them, and engineering-review.md
 ```
 
 ## Next steps

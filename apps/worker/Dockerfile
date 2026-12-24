@@ -19,7 +19,9 @@ COPY packages/core packages/core
 COPY apps/worker apps/worker
 COPY db db
 
-# Chromium runs as a non-root user with its sandbox on.
+# Chromium's sandbox needs a non-root user and a kernel that allows user namespaces.
+# By default (auto) the worker uses it when it starts and logs a warning when it can't.
+# Set AUDITOR_CHROMIUM_SANDBOX=require to refuse to audit without it.
 USER pwuser
 WORKDIR /app/apps/worker
 ENTRYPOINT ["node", "--import", "tsx", "src/main.ts"]

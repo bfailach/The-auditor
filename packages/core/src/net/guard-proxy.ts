@@ -18,19 +18,28 @@ export interface GuardOptions extends TargetPolicy {
    */
   upstreamProxy?: string;
   connectTimeoutMs?: number;
+  /** Most bytes one audit may download in total. Past it, every connection is closed. Default 300 MB. */
+  maxTotalBytes?: number;
+  /** Most connections open at once. Default 256. */
+  maxConnections?: number;
+  /** A connection with no traffic for this long is closed. Default 60 seconds. */
+  idleTimeoutMs?: number;
 }
+
+/** A page can ask for a blocked address in a loop: keep a sample, count the rest. */
+const MAX_BLOCKED_ENTRIES = 200;
 
 export interface BlockedRequest {
   target: string;
   reason: string;
-  kind: "private" | "unresolved" | "port";
+  kind: "private" | "unresolved" | "port" | "limit";
 }
 
 export interface GuardProxy {
   port: number;
   url: string;
   blocked: BlockedRequest[];
-  stats: { connections: number };
+  stats: { connections: number; bytes: number; blocked: number };
   close(): Promise<void>;
 }
 
@@ -80,17 +89,45 @@ function connectDirect(address: string, port: number, timeoutMs: number): Promis
 
 export async function startGuardProxy(opts: GuardOptions = {}): Promise<GuardProxy> {
   const blocked: BlockedRequest[] = [];
-  const stats = { connections: 0 };
+  const stats = { connections: 0, bytes: 0, blocked: 0 };
+  const maxTotalBytes = opts.maxTotalBytes ?? 300 * 1024 * 1024;
+  const maxConnections = opts.maxConnections ?? 256;
+  const idleTimeoutMs = opts.idleTimeoutMs ?? 60_000;
+  let openUpstream = 0;
   const timeoutMs = opts.connectTimeoutMs ?? 15_000;
   const upstream = opts.upstreamProxy ? new URL(opts.upstreamProxy) : null;
   const sockets = new Set<net.Socket>();
 
+  function refuse(host: string, port: number, reason: string, kind: BlockedRequest["kind"]): never {
+    stats.blocked++;
+    if (blocked.length < MAX_BLOCKED_ENTRIES) blocked.push({ target: `${host}:${port}`, reason, kind });
+    throw Object.assign(new Error(reason), { blocked: true });
+  }
+
+  function countBytes(chunk: Buffer) {
+    stats.bytes += chunk.length;
+    if (stats.bytes > maxTotalBytes) for (const s of sockets) s.destroy();
+  }
+
   async function open(host: string, port: number): Promise<net.Socket> {
+    if (stats.bytes > maxTotalBytes) refuse(host, port, "the audit's download limit was reached", "limit");
+    if (openUpstream >= maxConnections) refuse(host, port, "too many connections at once", "limit");
+    openUpstream++; // reserved before the lookup, so a burst can't slip past the limit
+    try {
+      const sock = await openChecked(host, port);
+      sock.once("close", () => openUpstream--);
+      return sock;
+    } catch (e) {
+      openUpstream--;
+      throw e;
+    }
+  }
+
+  async function openChecked(host: string, port: number): Promise<net.Socket> {
     const check = await checkTarget(host, port, opts);
     if (!check.ok) {
       const kind = /does not resolve/.test(check.reason) ? "unresolved" : /^port/.test(check.reason) ? "port" : "private";
-      blocked.push({ target: `${host}:${port}`, reason: check.reason, kind });
-      throw Object.assign(new Error(check.reason), { blocked: true });
+      refuse(host, port, check.reason, kind);
     }
     stats.connections++;
     const sock = upstream
@@ -98,6 +135,8 @@ export async function startGuardProxy(opts: GuardOptions = {}): Promise<GuardPro
       : await connectDirect(check.address, port, timeoutMs);
     sockets.add(sock);
     sock.once("close", () => sockets.delete(sock));
+    sock.on("data", countBytes);
+    sock.setTimeout(idleTimeoutMs, () => sock.destroy(new Error("idle timeout")));
     return sock;
   }
 
@@ -130,12 +169,17 @@ export async function startGuardProxy(opts: GuardOptions = {}): Promise<GuardPro
       createConnection: () => sock,
     });
     out.on("response", (up) => {
-      res.writeHead(up.statusCode ?? 502, up.headers);
+      // Only the guard may set this header: a site must not be able to pose as a refusal.
+      const { "x-auditor-blocked": _spoofed, ...upHeaders } = up.headers;
+      res.writeHead(up.statusCode ?? 502, upHeaders);
+      up.on("error", () => res.destroy());
       up.pipe(res);
     });
+    res.on("close", () => sock.destroy());
     out.on("error", () => {
-      if (!res.headersSent) res.writeHead(502);
-      res.end();
+      // Cut off half way: drop the connection, so a truncated file can't pass for a whole one.
+      if (res.headersSent) res.destroy();
+      else res.writeHead(502).end();
     });
     req.pipe(out);
   });

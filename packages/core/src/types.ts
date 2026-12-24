@@ -7,6 +7,9 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   seo: "SEO",
 };
 
+/** Score per category, 0 to 100. null = it could not be measured in this audit. */
+export type Scores = Record<Category, number | null>;
+
 export type Severity = "critical" | "serious" | "minor";
 export const SEVERITIES: Severity[] = ["critical", "serious", "minor"];
 
@@ -60,7 +63,7 @@ export interface AuditResult {
   finalUrl: string;
   pages: PageResult[];
   findings: Finding[];
-  scores: Record<Category, number>;
+  scores: Scores;
   overall: number;
   grade: string;
   metrics: Metrics;

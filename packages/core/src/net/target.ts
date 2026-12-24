@@ -14,6 +14,8 @@ export interface TargetPolicy {
   /** Ports a page may reach. Default 80 and 443. */
   allowedPorts?: number[];
   resolve?: Resolver;
+  /** How long a DNS lookup may take. Default 10 seconds. */
+  dnsTimeoutMs?: number;
   /** Tests only: names that skip the private-address rule (they stand in for public sites). */
   trustedHosts?: string[];
 }
@@ -21,6 +23,17 @@ export interface TargetPolicy {
 export type TargetCheck =
   | { ok: true; address: string; addresses: string[] }
   | { ok: false; reason: string };
+
+/** A resolver that hangs must not hold a connection open. */
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("DNS timeout")), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /**
  * Resolve, then check. The caller must then connect to `address` (the checked IP),
@@ -45,8 +58,8 @@ export async function checkTarget(hostname: string, port: number, policy: Target
     addresses = [host];
   } else {
     try {
-      addresses = await (policy.resolve ?? systemResolver)(host);
-    } catch (e) {
+      addresses = await withDeadline((policy.resolve ?? systemResolver)(host), policy.dnsTimeoutMs ?? 10_000);
+    } catch {
       return { ok: false, reason: `${host} does not resolve` };
     }
   }

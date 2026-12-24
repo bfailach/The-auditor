@@ -9,6 +9,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
+      { source: "/r/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       {
         source: "/:path*",
         headers: [

@@ -8,13 +8,18 @@ import { visitorHash } from "@/lib/visitor";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  let body: { url?: unknown };
+  // Requiring JSON means another website can't start audits from a visitor's browser: a
+  // cross-origin request with this content type needs a permission this API never gives.
+  if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) {
+    return NextResponse.json({ error: "Send JSON like {\"url\": \"https://example.com\"}." }, { status: 415 });
+  }
+  let body: { url?: unknown } | null;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Send JSON like {\"url\": \"https://example.com\"}." }, { status: 400 });
   }
-  if (typeof body.url !== "string" || body.url.length > 2000) {
+  if (typeof body?.url !== "string" || body.url.length > 2000) {
     return NextResponse.json({ error: "Enter a website address." }, { status: 400 });
   }
 

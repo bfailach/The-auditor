@@ -3,7 +3,7 @@ import { CAT_COLOR, CAT_DASH, fmtDate } from "@/lib/ui";
 
 export interface TrendPoint {
   date: Date;
-  scores: Record<Category, number>;
+  scores: Partial<Record<Category, number>>;
 }
 
 /** Line chart of each category's score over time: dash patterns, direct labels and a table, never colour alone. */
@@ -41,9 +41,10 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           ))}
           {CATEGORIES.map((c) => (
             <g key={c}>
-              <polyline points={points.map((p, i) => `${x(i)},${y(p.scores[c] ?? 0)}`).join(" ")} fill="none" stroke={CAT_COLOR[c]} strokeWidth={2.5} strokeDasharray={CAT_DASH[c]} />
-              {points.map((p, i) => (
-                <rect key={i} x={x(i) - 4} y={y(p.scores[c] ?? 0) - 4} width={8} height={8} fill={CAT_COLOR[c]} stroke="#0B0B0D" strokeWidth={2} />
+              {/* An audit without a score for this category leaves no point, rather than a false zero. */}
+              <polyline points={points.flatMap((p, i) => (p.scores[c] == null ? [] : [`${x(i)},${y(p.scores[c]!)}`])).join(" ")} fill="none" stroke={CAT_COLOR[c]} strokeWidth={2.5} strokeDasharray={CAT_DASH[c]} />
+              {points.map((p, i) => p.scores[c] != null && (
+                <rect key={i} x={x(i) - 4} y={y(p.scores[c]!) - 4} width={8} height={8} fill={CAT_COLOR[c]} stroke="#0B0B0D" strokeWidth={2} />
               ))}
               <text x={R + 14} y={labelYs.find((l) => l.c === c)!.y} fill="#EDEDED" fontSize={13}>{last.scores[c] ?? "–"} {CATEGORY_LABEL[c].toUpperCase()}</text>
             </g>
@@ -52,7 +53,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
       </div>
       <details style={{ marginTop: 12 }}>
         <summary className="btn" style={{ display: "inline-flex", listStyle: "none" }}>Show as table</summary>
-        <div className="table-scroll" style={{ marginTop: 12 }}>
+        <div className="table-scroll" role="region" aria-label="Score history as a table" tabIndex={0} style={{ marginTop: 12 }}>
           <table className="data">
             <thead><tr><th scope="col">AUDIT</th>{CATEGORIES.map((c) => <th key={c} scope="col">{CATEGORY_LABEL[c].toUpperCase()}</th>)}</tr></thead>
             <tbody>

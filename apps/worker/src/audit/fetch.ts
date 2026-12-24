@@ -27,7 +27,9 @@ export function makeSafeFetch(guardUrl: string, userAgent: string) {
       headers: { "user-agent": userAgent, accept: "*/*" },
       signal: AbortSignal.timeout(init.timeoutMs ?? 10_000),
     });
-    if (res.headers.get("x-auditor-blocked") === "1") {
+    // Over https the guard refuses the tunnel and fetch throws, so this header can only be
+    // the guard's own on plain http. On https it would come from the site: ignore it.
+    if (res.url.startsWith("http:") && res.headers.get("x-auditor-blocked") === "1") {
       await res.body?.cancel().catch(() => {});
       throw Object.assign(new Error("blocked by the address guard"), { blocked: true });
     }

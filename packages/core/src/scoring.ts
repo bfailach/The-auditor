@@ -1,22 +1,28 @@
-import { CATEGORIES, type Category, type Finding, type Severity } from "./types.ts";
+import { CATEGORIES, type Category, type Finding, type Scores, type Severity } from "./types.ts";
 
 /** Points one distinct problem takes off its category's score. */
 export const PENALTY: Record<Severity, number> = { critical: 20, serious: 10, minor: 3 };
 
 /**
  * Category score: 100 minus a penalty per distinct problem, never below 0.
- * Performance uses the Lighthouse performance score when we have one, because that
- * already weighs the Core Web Vitals properly; the problems found there still show
- * in the report but do not count twice.
+ * Performance is the Lighthouse performance score, because that already weighs the Core
+ * Web Vitals properly; the problems found there still show in the report but do not
+ * count twice. A category that could not be measured is null, never 100: "we didn't
+ * find anything" and "we didn't look" are different results.
  */
 export function scoreCategories(
   findings: Finding[],
   lighthousePerformance: number | null,
-): Record<Category, number> {
-  const scores = {} as Record<Category, number>;
+  notMeasured: Category[] = [],
+): Scores {
+  const scores = {} as Scores;
   for (const c of CATEGORIES) {
-    if (c === "performance" && lighthousePerformance != null) {
-      scores[c] = Math.round(lighthousePerformance);
+    if (c === "performance") {
+      scores[c] = lighthousePerformance == null ? null : Math.round(lighthousePerformance);
+      continue;
+    }
+    if (notMeasured.includes(c)) {
+      scores[c] = null;
       continue;
     }
     const penalty = findings
@@ -27,8 +33,10 @@ export function scoreCategories(
   return scores;
 }
 
-export function overallScore(scores: Record<Category, number>): number {
-  const vals = CATEGORIES.map((c) => scores[c]);
+/** The average of the categories that were measured. */
+export function overallScore(scores: Scores): number {
+  const vals = CATEGORIES.map((c) => scores[c]).filter((v): v is number => v != null);
+  if (vals.length === 0) return 0;
   return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
 }
 

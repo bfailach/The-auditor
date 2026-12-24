@@ -10,18 +10,18 @@ import { TrendChart } from "@/components/TrendChart";
 import { Win } from "@/components/Win";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "What changed" };
+export const metadata: Metadata = { title: "What changed", robots: { index: false, follow: false } };
 
-const change = (n: number) => (n > 0 ? `▲ +${n}` : n < 0 ? `▼ ${n}` : "= 0");
-const changeColor = (n: number) => (n > 0 ? "var(--green)" : n < 0 ? "var(--coral)" : "var(--ink-2)");
+const change = (n: number | null) => (n == null ? "not measured" : n > 0 ? `▲ +${n}` : n < 0 ? `▼ ${n}` : "= 0");
+const changeColor = (n: number | null) => (n == null ? "var(--ink-2)" : n > 0 ? "var(--green)" : n < 0 ? "var(--coral)" : "var(--ink-2)");
 
 export default async function ComparePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const now = await getReport(id);
   if (!now || now.audit.status !== "done") notFound();
-  const prevId = await previousAuditId(now.audit.host, now.audit.created_at);
+  const prevId = await previousAuditId(now.audit.host, now.audit.visitor_hash, now.audit.created_at);
   const prev = prevId ? await getReport(prevId) : null;
-  const history = await siteHistory(now.audit.host, now.audit.created_at);
+  const history = await siteHistory(now.audit.host, now.audit.visitor_hash, now.audit.created_at);
 
   const toCmp = (r: NonNullable<typeof now>) => ({
     findings: r.findings.map((f) => ({ category: f.category, ruleId: f.rule_id, severity: f.severity, title: f.title })),
@@ -51,13 +51,13 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
               <span style={{ color: "var(--coral)" }}>{cmp.added.length} new</span>
               {cmp.headline.split(", ").slice(2).map((s) => `, ${s}`)}.
             </p>
-            <div className="table-scroll">
+            <div className="table-scroll" role="region" aria-label="Scores compared" tabIndex={0}>
               <table className="data">
                 <thead><tr><th scope="col">CATEGORY</th><th scope="col">{fmtDate(prev.audit.created_at)}</th><th scope="col">{fmtDate(now.audit.created_at)}</th><th scope="col">CHANGE</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">Overall</th><td>{prev.audit.overall_score} · {prev.audit.grade}</td><td>{now.audit.overall_score} · {now.audit.grade}</td><td style={{ color: changeColor(cmp.scoreChange.overall) }}>{change(cmp.scoreChange.overall)}</td></tr>
                   {CATEGORIES.map((c) => (
-                    <tr key={c}><th scope="row">{CATEGORY_LABEL[c]}</th><td>{prev.scores[c]}</td><td>{now.scores[c]}</td><td style={{ color: changeColor(cmp.scoreChange[c]) }}>{change(cmp.scoreChange[c])}</td></tr>
+                    <tr key={c}><th scope="row">{CATEGORY_LABEL[c]}</th><td>{prev.scores[c] ?? "–"}</td><td>{now.scores[c] ?? "–"}</td><td style={{ color: changeColor(cmp.scoreChange[c]) }}>{change(cmp.scoreChange[c])}</td></tr>
                   ))}
                 </tbody>
               </table>

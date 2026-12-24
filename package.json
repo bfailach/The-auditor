@@ -19,14 +19,15 @@
     "test": "vitest run",
     "db:migrate": "npm run migrate -w apps/worker",
     "audit": "npm run audit -w apps/worker --",
-    "bench": "tsx bench/run.mts"
+    "bench": "tsx bench/run.mts",
+    "test:hostile": "tsx bench/hostile.mts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "jquery": "1.12.4",
     "tsx": "^4.20.0",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2",
-    "jquery": "1.12.4"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "playwright-core": "1.63.0"

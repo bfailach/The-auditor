@@ -68,7 +68,16 @@ DATABASE_URL='postgres://…' npm run db:migrate
 
 Then run **Actions → Deploy to Cloud Run → Run workflow**.
 
-## Why the worker can't be turned against private networks
+## After the first deploy
+
+1. Run an audit and open the job's log. If it says Chromium's sandbox couldn't start, Cloud Run is
+   running without it: see [Safety](../README.md#safety). If there is no warning, add
+   `AUDITOR_CHROMIUM_SANDBOX=require` to the job so a later change can't turn it off unnoticed.
+   This hasn't been checked on Cloud Run.
+2. Reports are kept forever by default. To delete old ones, set `REPORT_RETENTION_DAYS` on the
+   sweep and schedule it (step 8).
+
+## How the worker is kept away from private networks
 
 * Every connection Chromium makes (all tabs, Lighthouse's included, redirects, images,
   scripts, WebSockets) and every request the worker makes itself goes through a small
@@ -76,6 +85,7 @@ Then run **Actions → Deploy to Cloud Run → Run workflow**.
   name, refuses private, loopback, link-local (169.254.0.0/16, the metadata server),
   carrier-grade NAT and IPv6 private ranges, refuses `metadata.google.internal` and other
   internal names, allows only ports 80 and 443, and then connects to the IP it checked.
-* The job's service account has no roles beyond writing logs, so even a leaked token
-  could do very little.
+* The job's service account can write logs and read the `database-url` secret, and nothing else.
+  A process that escaped Chromium could therefore reach the reports database, so keep that
+  database to this project only.
 * The job has no URL. Only the web app's service account can start it.

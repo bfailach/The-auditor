@@ -31,7 +31,7 @@ export const VULNERABLE_LIBRARIES: Record<string, VulnRange[]> = {
     { range: "<4.17.21", fixedIn: "4.17.21", advisory: "CVE-2021-23337", summary: "command injection through template" },
   ],
   moment: [
-    { range: "<2.29.4", fixedIn: "2.29.4", advisory: "CVE-2022-31129", summary: "slow parsing of long inputs (ReDoS)" },
+    { range: ">=2.18.0 <2.29.4", fixedIn: "2.29.4", advisory: "CVE-2022-31129", summary: "slow parsing of long inputs (ReDoS)" },
   ],
   handlebars: [
     { range: "<4.7.7", fixedIn: "4.7.7", advisory: "CVE-2021-23369", summary: "remote code execution when compiling untrusted templates" },

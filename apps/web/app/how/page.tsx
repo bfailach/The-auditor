@@ -14,6 +14,9 @@ export default function How() {
         <p style={{ margin: 0, maxWidth: 820, fontSize: 19, lineHeight: 1.5, color: "var(--ink-2)" }}>
           Each category starts at 100. Every distinct problem takes points off, by severity. Performance uses Lighthouse&apos;s own score, which already weighs the Core Web Vitals. The overall score is the average of the four, and the grade follows it.
         </p>
+        <p style={{ margin: 0, maxWidth: 820, fontSize: 17, lineHeight: 1.5, color: "var(--ink-2)" }}>
+          If a check can&apos;t finish, for example because the page never settles, its category shows as not measured. It is left out of the average, not counted as 0 or 100.
+        </p>
       </div>
       <div className="row">
         <Win title="Points per problem" titleId="pts" style={{ flex: "1 1 420px" }}>
@@ -35,9 +38,9 @@ export default function How() {
       <Win title="What it looks at, and what it never does" titleId="scope" tone="blue">
         <ul style={{ margin: "18px 0 0", paddingLeft: 22, display: "flex", flexDirection: "column", gap: 10, fontSize: 17, lineHeight: 1.5 }}>
           <li>The home page plus up to 10 pages it links to on the same site, in headless Chromium.</li>
-          <li>Accessibility with axe-core against WCAG 2.2 AA. Automated tools find roughly a third to a half of accessibility problems; a clean score is a good start, not a certificate.</li>
+          <li>Accessibility with axe-core against WCAG 2.2 AA. Automated tools find only some accessibility problems: a clean score doesn&apos;t mean the site is accessible or meets WCAG.</li>
           <li>Performance with Lighthouse on the home page, simulating a mid-range phone on a slow 4G connection.</li>
-          <li>Security from the outside only: headers, cookies, the certificate, three well-known file paths, and library versions the page reports about itself. It never sends attack traffic.</li>
+          <li>Security from the outside only: headers, cookies, the certificate, three well-known file paths, and library versions the page reports about itself. A known-vulnerable version is a reason to update; it doesn&apos;t prove the site can be attacked. It never sends attack traffic.</li>
           <li>It refuses private and internal addresses, checks every redirect and every file the page loads, respects robots.txt, and names itself in its user agent.</li>
         </ul>
       </Win>

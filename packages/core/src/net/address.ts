@@ -8,6 +8,9 @@ import ipaddr from "ipaddr.js";
 const BLOCKED_NAMES = [/^metadata\.google\.internal\.?$/i, /^metadata$/i, /^localhost\.?$/i];
 const BLOCKED_SUFFIXES = [".localhost", ".internal", ".local", ".localdomain", ".home.arpa", ".lan", ".corp"];
 
+/** Public-looking addresses that are cloud platform endpoints: Azure's WireServer. */
+const BLOCKED_ADDRESSES = new Set(["168.63.129.16"]);
+
 export function isBlockedHostname(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/\.$/, "");
   if (BLOCKED_NAMES.some((re) => re.test(h))) return true;
@@ -32,9 +35,11 @@ export function isPublicAddress(address: string): boolean {
   if (addr.kind() === "ipv6") {
     const v6 = addr as ipaddr.IPv6;
     if (v6.isIPv4MappedAddress()) return isPublicAddress(v6.toIPv4Address().toString());
-    return v6.range() === "unicast";
+    // Global unicast is 2000::/3. Anything outside it (IPv4-compatible ::7f00:1, for
+    // example, which the library still calls "unicast") is not a public site.
+    return v6.range() === "unicast" && (v6.parts[0]! & 0xe000) === 0x2000;
   }
-  return addr.range() === "unicast";
+  return addr.range() === "unicast" && !BLOCKED_ADDRESSES.has(addr.toString());
 }
 
 export function isIpLiteral(host: string): boolean {

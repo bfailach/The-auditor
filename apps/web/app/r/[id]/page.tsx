@@ -16,8 +16,10 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const r = await getReport(id);
-  if (!r) return { title: "Report not found" };
-  return { title: r.audit.status === "done" ? `${r.audit.host}: ${r.audit.grade} (${r.audit.overall_score})` : `Auditing ${r.audit.host}` };
+  // Unlisted: whoever has the link can read it, search engines can't list it.
+  const robots = { index: false, follow: false };
+  if (!r) return { title: "Report not found", robots };
+  return { robots, title: r.audit.status === "done" ? `${r.audit.host}: ${r.audit.grade} (${r.audit.overall_score})` : `Auditing ${r.audit.host}` };
 }
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
@@ -67,7 +69,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     );
   }
 
-  const previous = await previousAuditId(audit.host, audit.created_at);
+  const previous = await previousAuditId(audit.host, audit.visitor_hash, audit.created_at);
   const sevCount = (c: Category) => {
     const f = findings.filter((x) => x.category === c);
     return `▲${f.filter((x) => x.severity === "critical").length} ◆${f.filter((x) => x.severity === "serious").length} ●${f.filter((x) => x.severity === "minor").length}`;
@@ -92,7 +94,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </div>
       </div>
 
-      <section aria-labelledby="sc" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 36 }}>
+      <section aria-labelledby="sc" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 28 }}>
         <h2 id="sc" className="sr-only">Scores</h2>
         <div className="win win--yellow" style={{ padding: "12px 18px 18px" }}>
           <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>Overall</span><span className="rule" /></div>
@@ -106,11 +108,11 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           <div key={c} className="win" style={{ padding: "12px 18px 18px", fontFamily: "var(--mono)" }}>
             <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>{CATEGORY_LABEL[c]}</span><span className="rule" /></div>
             <p style={{ margin: "14px 0 10px", font: "600 48px/1 var(--mono)", color: CAT_COLOR[c] }}>
-              {scores[c] ?? "–"}<span className="sr-only"> out of 100</span>
+              {scores[c] ?? "–"}<span className="sr-only">{scores[c] == null ? " not measured" : " out of 100"}</span>
             </p>
             <Meter value={scores[c] ?? 0} color={CAT_COLOR[c]} />
             <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--ink-2)" }}>
-              {c === "performance" && m.lcpMs != null ? `LCP ${fmtMs(m.lcpMs)} · CLS ${(m.cls ?? 0).toFixed(2)} · TBT ${fmtMs(m.tbtMs)}` : <><span aria-hidden="true">{sevCount(c)}</span><span className="sr-only">{sevCount(c).replace("▲", "critical ").replace("◆", ", serious ").replace("●", ", minor ")}</span></>}
+              {scores[c] == null ? "Not measured, so it isn't in the overall score" : c === "performance" && m.lcpMs != null ? `LCP ${fmtMs(m.lcpMs)} · CLS ${(m.cls ?? 0).toFixed(2)} · TBT ${fmtMs(m.tbtMs)}` : <><span aria-hidden="true">{sevCount(c)}</span><span className="sr-only">{sevCount(c).replace("▲", "critical ").replace("◆", ", serious ").replace("●", ", minor ")}</span></>}
             </p>
           </div>
         ))}
@@ -132,7 +134,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       />
 
       <Win title="Pages in this audit" titleId="pgs" tone="lavender" aside={`${pages.length} checked`}>
-        <div className="table-scroll" style={{ marginTop: 16 }}>
+        <div className="table-scroll" role="region" aria-label="Pages checked" tabIndex={0} style={{ marginTop: 16 }}>
           <table className="data" style={{ minWidth: 560 }}>
             <thead><tr><th scope="col">PAGE</th><th scope="col">STATUS</th><th scope="col">LOAD</th><th scope="col">PROBLEMS</th></tr></thead>
             <tbody>

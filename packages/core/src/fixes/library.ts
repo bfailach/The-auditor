@@ -622,9 +622,10 @@ export const FIXES: Record<string, FixEntry> = {
   "sec-vulnerable-library": {
     category: "security",
     severity: "serious",
-    title: (n) => `${n} JavaScript ${plural(n, "library has", "libraries have")} known security holes`,
-    whatsWrong: "The site loads an old version of a JavaScript library with publicly known vulnerabilities.",
-    whyItMatters: "Attackers scan for exactly these versions because the attacks are already written down.",
+    title: (n) => `${n} JavaScript ${plural(n, "library is a version", "libraries are versions")} with published security advisories`,
+    whatsWrong:
+      "The site loads a version of a JavaScript library that has published security advisories. This is matched on the version number the page reports; the auditor doesn't test whether your site uses the affected feature.",
+    whyItMatters: "If your pages do use the affected feature, the way to abuse it is already public. Updating removes the question.",
     whoItAffects: "Every visitor, and anyone whose data the site handles.",
     before: '<script src="/js/jquery-1.12.4.min.js"></script>',
     after: '<script src="/js/jquery-3.7.1.min.js"></script>\n<!-- then check that plugins still work -->',

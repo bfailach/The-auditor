@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Category, LogLine, Severity } from "@auditor/core";
+import { CATEGORIES, type Category, type LogLine, type Scores, type Severity } from "@auditor/core";
 import { db } from "./db";
 import { config } from "./config";
 
@@ -12,6 +12,7 @@ export interface AuditRow {
   created_at: Date;
   started_at: Date | null;
   finished_at: Date | null;
+  visitor_hash: string;
   progress: number;
   stage: string | null;
   pages_done: number;
@@ -124,38 +125,44 @@ export async function getReport(id: string) {
     db().query<FindingRow>(`select * from findings where audit_id = $1 order by position`, [id]),
     db().query<PageRow>(`select * from pages where audit_id = $1 order by position`, [id]),
   ]);
-  const scoreMap = Object.fromEntries(scores.rows.map((s) => [s.category, s.score])) as Record<Category, number>;
+  const found = Object.fromEntries(scores.rows.map((s) => [s.category, s.score])) as Partial<Record<Category, number>>;
+  const scoreMap = Object.fromEntries(CATEGORIES.map((c) => [c, found[c] ?? null])) as Scores;
   return { audit, scores: scoreMap, findings: findings.rows, pages: pages.rows };
 }
 
-/** Earlier finished audits of the same site, oldest first. */
-export async function siteHistory(host: string, upTo: Date) {
-  const { rows } = await db().query<{ id: string; created_at: Date; overall_score: number; grade: string; scores: Record<Category, number> }>(
+/**
+ * Earlier finished audits of the same site by the same visitor, oldest first. Reports are
+ * reachable only through their link, so another visitor's report of the same site must
+ * never show up in a comparison.
+ */
+export async function siteHistory(host: string, visitor: string, upTo: Date) {
+  const { rows } = await db().query<{ id: string; created_at: Date; overall_score: number; grade: string; scores: Partial<Record<Category, number>> }>(
     `select a.id, a.created_at, a.overall_score, a.grade,
             coalesce(jsonb_object_agg(s.category, s.score) filter (where s.category is not null), '{}') as scores
        from audits a left join scores s on s.audit_id = a.id
-      where a.host = $1 and a.status = 'done' and a.created_at < $2::timestamptz + interval '1 millisecond'
+      where a.host = $1 and a.visitor_hash = $2 and a.status = 'done' and a.created_at < $3::timestamptz + interval '1 millisecond'
       group by a.id
       order by a.created_at desc
       limit 12`,
-    [host, upTo],
+    [host, visitor, upTo],
   );
   return rows.reverse();
 }
 
-export async function previousAuditId(host: string, before: Date): Promise<string | null> {
+export async function previousAuditId(host: string, visitor: string, before: Date): Promise<string | null> {
   const { rows } = await db().query<{ id: string }>(
-    `select id from audits where host = $1 and status = 'done' and created_at < $2 order by created_at desc limit 1`,
-    [host, before],
+    `select id from audits where host = $1 and visitor_hash = $2 and status = 'done' and created_at < $3 order by created_at desc limit 1`,
+    [host, visitor, before],
   );
   return rows[0]?.id ?? null;
 }
 
-/** Only the visitor who started an audit can cancel it. */
-export async function cancelAudit(id: string, visitor: string) {
-  await db().query(
+/** Only the visitor who started an audit can cancel it. False if nothing was cancelled. */
+export async function cancelAudit(id: string, visitor: string): Promise<boolean> {
+  const r = await db().query(
     `update audits set status = 'cancelled', finished_at = now(), error = 'Cancelled.'
       where id = $1 and visitor_hash = $2 and status in ('queued', 'running')`,
     [id, visitor],
   );
+  return (r.rowCount ?? 0) > 0;
 }

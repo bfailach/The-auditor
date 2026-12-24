@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   pull_request:
   push:
@@ -9,6 +12,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: auditor_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,11 +28,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/auditor_test
       - run: npm run build
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - name: Benchmark (fixture site with planted problems)
         run: npm run bench
+      - name: Hostile pages (endless scripts, floods, downloads, popups)
+        run: npm run test:hostile
       - uses: actions/upload-artifact@v4
         if: always()
         with:

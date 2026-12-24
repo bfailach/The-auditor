@@ -42,6 +42,41 @@ export const COLLECT_PAGE_FACTS = `(() => {
   };
 })()`;
 
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : null);
+
+/**
+ * What COLLECT_PAGE_FACTS returns comes from the audited page, which can replace
+ * Array.from, URL or anything else it uses. So the result is untrusted: wrong types are
+ * dropped, lengths are capped and only real http(s) links are kept.
+ */
+export function readPageFacts(raw: unknown): PageFacts {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const links: string[] = [];
+  for (const l of Array.isArray(r.links) ? r.links.slice(0, 500) : []) {
+    if (typeof l !== "string" || l.length > 2000) continue;
+    try {
+      const u = new URL(l);
+      if (u.protocol === "http:" || u.protocol === "https:") links.push(u.href);
+    } catch {
+      // not a link
+    }
+  }
+  const libraries: [string, string][] = [];
+  for (const e of Array.isArray(r.libraries) ? r.libraries.slice(0, 20) : [])
+    if (Array.isArray(e) && typeof e[0] === "string" && typeof e[1] === "string" && /^\d[\w.+-]{0,30}$/.test(e[1])) libraries.push([e[0].slice(0, 40), e[1]]);
+  return {
+    title: text(r.title, 1000),
+    description: text(r.description, 2000),
+    viewport: text(r.viewport, 500),
+    canonical: text(r.canonical, 2000),
+    robots: text(r.robots, 500),
+    h1Count: typeof r.h1Count === "number" && r.h1Count >= 0 ? Math.min(r.h1Count, 10_000) : 0,
+    lang: text(r.lang, 50),
+    links,
+    libraries,
+  };
+}
+
 export const LOAD_TIME_MS = `(() => {
   const nav = performance.getEntriesByType('navigation')[0];
   return nav ? Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || nav.duration) : null;

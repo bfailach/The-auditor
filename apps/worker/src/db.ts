@@ -46,6 +46,12 @@ export async function saveResult(pool: Pool, id: string, res: AuditResult) {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    // The visitor may have cancelled, or the sweep given up, while the last step ran.
+    const current = await client.query<{ status: string }>(`select status from audits where id = $1 for update`, [id]);
+    if (current.rows[0]?.status !== "running") {
+      await client.query("rollback");
+      return false;
+    }
     await client.query(`delete from pages where audit_id = $1`, [id]);
     await client.query(`delete from scores where audit_id = $1`, [id]);
     await client.query(`delete from findings where audit_id = $1`, [id]);
@@ -57,6 +63,7 @@ export async function saveResult(pool: Pool, id: string, res: AuditResult) {
       );
     }
     for (const [category, score] of Object.entries(res.scores)) {
+      if (score == null) continue; // not measured: the report shows a dash
       await client.query(`insert into scores (audit_id, category, score) values ($1, $2, $3)`, [id, category, score]);
     }
     for (const [i, f] of res.findings.entries()) {
@@ -74,6 +81,7 @@ export async function saveResult(pool: Pool, id: string, res: AuditResult) {
       [id, res.finalUrl, res.overall, res.grade, JSON.stringify(res.metrics), res.durationMs, res.peakMemoryMb, JSON.stringify(res.memory), res.pages.length],
     );
     await client.query("commit");
+    return true;
   } catch (e) {
     await client.query("rollback");
     throw e;
@@ -84,8 +92,8 @@ export async function saveResult(pool: Pool, id: string, res: AuditResult) {
 
 export async function markFailed(pool: Pool, id: string, reason: string) {
   await pool.query(
-    `update audits set status = case when status = 'cancelled' then status else 'failed' end,
-            finished_at = now(), error = $2 where id = $1`,
+    `update audits set status = 'failed', finished_at = now(), error = $2
+      where id = $1 and status in ('queued', 'running')`,
     [id, reason.slice(0, 500)],
   );
 }

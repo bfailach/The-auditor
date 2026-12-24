@@ -55,7 +55,10 @@ async function runFromDb(id: string) {
         isCancelled: () => isCancelled(pool, id),
       });
       await chain;
-      await saveResult(pool, id, res);
+      if (!(await saveResult(pool, id, res))) {
+        console.error(`audit ${id} was cancelled or stopped before it could be saved`);
+        return;
+      }
       console.log(JSON.stringify({ id, overall: res.overall, findings: res.findings.length, durationMs: res.durationMs, memory: res.memory }));
     } catch (e: any) {
       await chain;

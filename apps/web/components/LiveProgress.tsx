@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { LogLine } from "@auditor/core";
 import { Meter } from "./Meter";
 
@@ -32,29 +32,33 @@ export function LiveProgress({ id, initial }: { id: string; initial: Status }) {
   const router = useRouter();
   const [s, setS] = useState<Status>(initial);
   const [cancelling, setCancelling] = useState(false);
-  const stopped = useRef(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Local to this run of the effect: React mounts effects twice in development, and a
+    // flag that outlived the first run would leave the page without updates.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      if (stopped.current) return;
+      if (stopped) return;
       try {
         const res = await fetch(`/api/audits/${id}`, { cache: "no-store" });
         if (res.ok) {
           const next = (await res.json()) as Status;
           setS(next);
           if (next.status !== "queued" && next.status !== "running") {
-            stopped.current = true;
+            stopped = true;
             router.refresh();
             return;
           }
         }
       } catch {}
-      setTimeout(tick, 2000);
+      if (!stopped) timer = setTimeout(tick, 2000);
     };
-    const t = setTimeout(tick, 1500);
+    timer = setTimeout(tick, 1500);
     return () => {
-      stopped.current = true;
-      clearTimeout(t);
+      stopped = true;
+      clearTimeout(timer);
     };
   }, [id, router]);
 
@@ -81,11 +85,17 @@ export function LiveProgress({ id, initial }: { id: string; initial: Status }) {
           disabled={cancelling}
           onClick={async () => {
             setCancelling(true);
-            await fetch(`/api/audits/${id}`, { method: "DELETE" });
+            setCancelError(null);
+            const res = await fetch(`/api/audits/${id}`, { method: "DELETE" }).catch(() => null);
+            if (res?.ok) return;
+            setCancelling(false);
+            const data = await res?.json().catch(() => null);
+            setCancelError(data?.error ?? "Couldn't cancel. Check your connection and try again.");
           }}
         >
           {cancelling ? "Cancelling…" : "Cancel audit"}
         </button>
+        {cancelError && <p className="form-error" role="alert">{cancelError}</p>}
       </div>
 
       <div className="row">

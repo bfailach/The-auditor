@@ -16,6 +16,17 @@ describe("scoring", () => {
     const many = Array.from({ length: 10 }, (_, i) => f("security", `r${i}`, "critical"));
     expect(scoreCategories(many, null).security).toBe(0);
   });
+  it("does not award points for a category that was not measured", () => {
+    const s = scoreCategories([f("seo", "x", "serious")], null, ["accessibility"]);
+    expect(s).toEqual({ accessibility: null, performance: null, security: 100, seo: 90 });
+    expect(overallScore(s)).toBe(95); // the average of the two that were measured
+  });
+  it("keeps a Lighthouse score of zero as zero", () => {
+    expect(scoreCategories([], 0).performance).toBe(0);
+  });
+  it("puts the grade boundaries where the page says they are", () => {
+    expect([100, 90, 89, 80, 79, 70, 69, 60, 59, 0].map(grade)).toEqual(["A", "A", "B", "B", "C", "C", "D", "D", "F", "F"]);
+  });
 });
 
 describe("compareAudits", () => {
@@ -26,5 +37,14 @@ describe("compareAudits", () => {
     expect(c.fixed.map((x) => x.ruleId)).toEqual(["image-delivery-insight"]);
     expect(c.added.map((x) => x.ruleId)).toEqual(["seo-broken-links"]);
     expect(c.headline).toBe("1 problem fixed, 1 new, performance up 12 points");
+  });
+  it("does not invent a change when one audit has no score", () => {
+    const base = { findings: [], overall: 90 };
+    const c = compareAudits(
+      { ...base, scores: { accessibility: 90, performance: 80, security: 90, seo: 90 } },
+      { ...base, scores: { accessibility: 90, performance: null, security: 93, seo: 90 } },
+    );
+    expect(c.scoreChange.performance).toBeNull();
+    expect(c.headline).toBe("0 problems fixed, 0 new, security up 3 points");
   });
 });

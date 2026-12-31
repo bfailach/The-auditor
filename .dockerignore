@@ -7,3 +7,5 @@ bench/results
 !README.md
 .env
 .env.*
+# Tests need vitest, which the images don't install.
+**/test

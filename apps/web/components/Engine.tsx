@@ -1,4 +1,6 @@
-/** Decorative circuit board: a central audit chip wired to the four checks. */
+import { Portrait } from "./Portrait";
+
+/** Decorative circuit board: the auditor's portrait on a chip wired to the four checks. */
 export function Engine() {
   const traces: string[] = [];
   for (let i = 0; i < 10; i++) {
@@ -20,11 +22,8 @@ export function Engine() {
       <g stroke="#5C5C66" strokeWidth={1.5} fill="none">
         {traces.map((d, i) => <path key={i} d={d} />)}
       </g>
-      <rect x={265} y={165} width={190} height={190} fill="#3A3A42" stroke="#9A9AA2" strokeWidth={2} />
-      <g fill="#0B0B0D"><rect x={320} y={230} width={16} height={16} /><rect x={384} y={230} width={16} height={16} /><rect x={330} y={272} width={60} height={12} /></g>
-      <text x={278} y={188} fill="#EDEDED" fontFamily="IBM Plex Mono, monospace" fontSize={13}>AUDIT/CORE</text>
-      <text x={278} y={342} fill="#C9C9CF" fontFamily="IBM Plex Mono, monospace" fontSize={12}>v0.1</text>
-      <text x={400} y={342} fill="#C9C9CF" fontFamily="IBM Plex Mono, monospace" fontSize={12}>AXE+LH</text>
+      <rect x={265} y={165} width={190} height={190} fill="#0B0B0D" stroke="#9A9AA2" strokeWidth={2} />
+      <Portrait x={270} y={178} width={180} />
       {label(34, 22, 66, "#6FF0F0", "[A11Y]")}
       {label(554, 22, 66, "#FFE14D", "[PERF]")}
       {label(34, 452, 57, "#FF9C9C", "[SEC]")}

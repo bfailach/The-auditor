@@ -44,6 +44,25 @@ h1.page-title { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.05;
 .blink { animation: blink 1s steps(1) infinite; color: var(--yellow); }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* The auditor's portrait. At rest, and with reduced motion, it shows its final expression with
+   the eyes open. Animations only add the blink and the change from a straight face. */
+.portrait { display: block; overflow: visible; }
+.portrait-tile { flex: 0 1 112px; min-width: 0; padding: 8px; background: var(--desk); }
+.portrait-tile .portrait { width: 100%; height: auto; }
+.portrait-shut, .portrait-before { opacity: 0; }
+.portrait-open { animation: portrait-open 5s steps(1) infinite; }
+.portrait-shut { animation: portrait-shut 5s steps(1) infinite; }
+.portrait-before { animation: portrait-before .9s steps(1); }
+.portrait-after { animation: portrait-after .9s steps(1); }
+.portrait--A .portrait-head, .portrait--B .portrait-head { animation: portrait-nod .5s steps(1) .9s 2; }
+.portrait--D .portrait-head, .portrait--F .portrait-head { animation: portrait-shake .4s steps(1) .9s 3; }
+@keyframes portrait-open { 0%, 60%, 66%, 100% { opacity: 1; } 57%, 63% { opacity: 0; } }
+@keyframes portrait-shut { 0%, 60%, 66%, 100% { opacity: 0; } 57%, 63% { opacity: 1; } }
+@keyframes portrait-before { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes portrait-after { 0%, 99% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes portrait-nod { 0%, 50%, 100% { transform: none; } 20% { transform: translateY(1px); } }
+@keyframes portrait-shake { 0%, 50%, 100% { transform: none; } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+
 main.page { isolation: isolate; max-width: 1360px; margin: 0 auto; padding: 40px clamp(16px, 4vw, 40px) 96px; display: flex; flex-direction: column; gap: 48px; }
 .row { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
 .stack { display: flex; flex-direction: column; gap: 16px; }

@@ -1,3 +1,29 @@
+/** The core's face, one character per pixel: c = cyan frame and lenses, w = white. */
+const FACE = [
+  "cccccccccccccccccccccccc",
+  "cccccccccccccccccccccccc",
+  "..ccwwccccc..ccwwccccc..",
+  "..cwwccccwc..cwwccccwc..",
+  "..wwccccwwc..wwccccwwc..",
+  "..cccccwwcc..cccccwwcc..",
+  "...cccwwcc....cccwwcc...",
+  "....ccccc......ccccc....",
+  "........................",
+  "........................",
+  ".................ww.....",
+  "................ww......",
+  ".......wwwwwwwwww.......",
+];
+const PIXEL = 6;
+
+/** One path per color, so neighbouring pixels join without seams. */
+const facePath = (color: string) =>
+  FACE.flatMap((row, y) =>
+    [...row.matchAll(new RegExp(`${color}+`, "g"))].map(
+      (run) => `M${288 + run.index * PIXEL} ${224 + y * PIXEL}h${run[0].length * PIXEL}v${PIXEL}h-${run[0].length * PIXEL}z`,
+    ),
+  ).join("");
+
 /** Decorative circuit board: a central audit chip wired to the four checks. */
 export function Engine() {
   const traces: string[] = [];
@@ -21,7 +47,11 @@ export function Engine() {
         {traces.map((d, i) => <path key={i} d={d} />)}
       </g>
       <rect x={265} y={165} width={190} height={190} fill="#3A3A42" stroke="#9A9AA2" strokeWidth={2} />
-      <g fill="#0B0B0D"><rect x={320} y={230} width={16} height={16} /><rect x={384} y={230} width={16} height={16} /><rect x={330} y={272} width={60} height={12} /></g>
+      <rect x={281} y={199} width={158} height={122} fill="#0B0B0D" stroke="#5C5C66" />
+      <g shapeRendering="crispEdges">
+        <path d={facePath("c")} fill="#6FF0F0" />
+        <path d={facePath("w")} fill="#EDEDED" />
+      </g>
       <text x={278} y={188} fill="#EDEDED" fontFamily="IBM Plex Mono, monospace" fontSize={13}>AUDIT/CORE</text>
       <text x={278} y={342} fill="#C9C9CF" fontFamily="IBM Plex Mono, monospace" fontSize={12}>v0.1</text>
       <text x={400} y={342} fill="#C9C9CF" fontFamily="IBM Plex Mono, monospace" fontSize={12}>AXE+LH</text>

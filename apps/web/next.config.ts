@@ -14,6 +14,24 @@ const config: NextConfig = {
     ],
   },
   poweredByHeader: false,
+  // English lives at the plain addresses it always had and Spanish under /es. Both are the
+  // pages under app/[lang], so a plain address is served from /en, and /en/how is only /how.
+  async redirects() {
+    return [
+      { source: "/en", destination: "/", permanent: true },
+      { source: "/en/:path+", destination: "/:path+", permanent: true },
+    ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/en" },
+        { source: "/:path((?!(?:api|_next|en|es)(?:/|$)).*)", destination: "/en/:path" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       { source: "/:lang(es)?/r/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },

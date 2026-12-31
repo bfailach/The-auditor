@@ -61,7 +61,7 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <button type="submit" className="btn btn--primary" style={{ minHeight: 52 }} disabled={busy}>
+        <button type="submit" className="btn btn--primary" style={{ minHeight: "var(--field-height, 52px)" }} disabled={busy}>
           {busy ? "Starting…" : "Run audit ▸"}
         </button>
       </div>

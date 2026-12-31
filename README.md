@@ -72,7 +72,8 @@ The same rules are on the site's [How it scores](https://auditor-web-52093033884
 2. Press **Run audit** and watch the live log. You can close the tab: the report keeps its own link.
 3. Open any problem to see what's wrong, who it affects and the fix, then **Copy fix**.
 4. Filter by **Critical**, **Serious** or **Minor** to work through the worst first.
-5. Fix things, then **Re-audit now** and open **Compare with last audit** to see what moved.
+5. **Download PDF** to share the report, or **Download Markdown** to paste it into an issue tracker or a coding tool. Both hold the scores, a plain-language summary and every problem with its fix.
+6. Fix things, then **Re-audit now** and open **Compare with last audit** to see what moved.
 
 Each visitor gets 3 audits an hour.
 
@@ -190,7 +191,7 @@ docs/           README images, readme_art.py, which draws them, and engineering-
 
 - Lighthouse scores move a few points from run to run, so the compare page should ignore performance findings that flip on small changes.
 - A check for fields labelled only by a placeholder.
-- More hand-written fixes, PDF export and a "my sites" list.
+- More hand-written fixes and a "my sites" list.
 
 ## Licence
 

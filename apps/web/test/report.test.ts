@@ -1,0 +1,79 @@
+import { inflateSync } from "node:zlib";
+import type { Scores } from "@auditor/core";
+import { describe, expect, it } from "vitest";
+import type { AuditRow, FindingRow, PageRow } from "../lib/audits";
+import { renderMarkdown } from "../lib/report/markdown";
+import { buildReport, reportFilename } from "../lib/report/model";
+import { renderPdf } from "../lib/report/pdf";
+
+const audit = {
+  id: "abcdef123", url: "https://a.example/", final_url: "https://a.example/", host: "a.example", status: "done",
+  created_at: new Date("2026-12-31T10:00:00Z"), finished_at: new Date("2026-12-31T10:01:00Z"),
+  overall_score: 72, grade: "C", metrics: { lcpMs: 4200, cls: 0.12, tbtMs: 300 },
+} as AuditRow;
+const scores: Scores = { accessibility: 80, performance: 55, security: 87, seo: null };
+const finding = (over: Partial<FindingRow>): FindingRow => ({
+  id: "1", category: "accessibility", rule_id: "image-alt", severity: "critical", title: "2 images have no text description",
+  pages: ["/"], count: 2, evidence: ['<img src="/a.png">'], reference: "WCAG 1.1.1", help_url: null, ...over,
+});
+const page = (over: Partial<PageRow> = {}): PageRow => ({ position: 0, url: "https://a.example/", path: "/", status_code: 200, load_ms: 100, problems: 1, error: null, ...over });
+const build = (findings: FindingRow[], pages = [page()]) => buildReport({ audit, scores, findings, pages }, "A-ABCDEF", "en");
+
+const pageCount = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b(?!s)/g) ?? []).length;
+const inflated = (pdf: Buffer) =>
+  [...pdf.toString("latin1").matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => {
+    try { return inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1"); } catch { return ""; }
+  });
+
+describe("fix report", () => {
+  it("orders problems by severity and gives each one its fix", () => {
+    const r = build([finding({ severity: "minor", rule_id: "sec-nosniff", category: "security", title: "Minor one" }), finding({})]);
+    expect(r.problems.map((p) => [p.number, p.severity])).toEqual([[1, "critical"], [2, "minor"]]);
+    expect(r.problems[1]!.where).toBeNull();
+    const md = renderMarkdown(r);
+    expect(md.indexOf("## Critical (1)")).toBeLessThan(md.indexOf("## Minor (1)"));
+    expect(md).toContain('alt="Open Tuesday to Sunday');
+    expect(md).toContain("| SEO | Not measured |");
+    expect(md).toContain("SEO couldn't be measured this time");
+  });
+
+  it("says so when a rule has no hand-written fix", () => {
+    const md = renderMarkdown(build([finding({ rule_id: "no-such-rule", help_url: "https://help.example/x" })]));
+    expect(md).toContain("no hand-written fix");
+    expect(md).toContain("<https://help.example/x>");
+  });
+
+  it("does not let text from the audited site act as Markdown", () => {
+    const md = renderMarkdown(build([finding({ title: "Bad <script> [x](javascript:1)", evidence: ["```\n# Injected\n````"], pages: ["/a`b"] })]));
+    expect(md).toContain("Bad \\<script\\> \\[x\\](javascript:1)");
+    expect(md).toContain("`````\n```\n# Injected\n````\n`````");
+    expect(md).toContain("- `` /a`b ``");
+  });
+
+  it("makes a safe file name", () => {
+    expect(reportFilename({ ...build([]), host: '[::1]"\r\n' }, "pdf")).toBe("-1--audit-2026-12-31.pdf");
+  });
+
+  it("writes a PDF for a report with no problems", async () => {
+    const pdf = await renderPdf(build([]));
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pageCount(pdf)).toBe(1);
+  });
+
+  it("has every Spanish letter in its fonts", async () => {
+    // Each embedded font lists the Unicode value of every character it draws.
+    const spanish = "áéíóúüñÁÉÍÓÚÜÑ¿¡«»ºª€";
+    const maps = inflated(await renderPdf(build([finding({ title: spanish, evidence: [spanish] })]))).filter((x) => x.includes("begincmap"));
+    const complete = maps.filter((m) => [...spanish].every((ch) => m.toLowerCase().includes(`<${ch.codePointAt(0)!.toString(16).padStart(4, "0")}>`)));
+    expect(complete.length).toBeGreaterThanOrEqual(3); // prose, heading and code fonts
+  });
+
+  it("carries long and unusual evidence over page breaks", async () => {
+    const evidence = ["x".repeat(400), "Привет → 日本語 🎉\u202e\u0007", ...Array.from({ length: 6 }, (_, i) => `${i}\n`.repeat(100))];
+    const pdf = await renderPdf(build(Array.from({ length: 3 }, () => finding({ evidence, title: "日本語 ".repeat(60) }))));
+    expect(pageCount(pdf)).toBeGreaterThan(6);
+    const drawn = inflated(pdf).filter((s) => s.includes("BDC"));
+    expect(drawn.length).toBe(pageCount(pdf));
+    for (const s of drawn) expect(s.match(/\bBDC\b/g)!.length).toBe(s.match(/\bEMC\b/g)!.length);
+  });
+});

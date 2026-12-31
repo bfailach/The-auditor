@@ -5,7 +5,14 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@auditor/core"],
-  serverExternalPackages: ["pg", "google-auth-library"],
+  serverExternalPackages: ["pg", "google-auth-library", "pdfkit"],
+  // The PDF report reads these from disk, which the build can't see by itself.
+  outputFileTracingIncludes: {
+    "/api/audits/[[]id[]]/export/[[]format[]]": [
+      "../../node_modules/@fontsource/space-grotesk/files/*-{400,700}-normal.woff",
+      "../../node_modules/@fontsource/ibm-plex-mono/files/*-{400,600}-normal.woff",
+    ],
+  },
   poweredByHeader: false,
   async headers() {
     return [

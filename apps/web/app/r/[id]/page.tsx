@@ -86,6 +86,8 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           <CopyButton text={`/r/${audit.id}`} label="Copy share link" />
+          <a className="btn" href={`/api/audits/${audit.id}/export/pdf`} download>Download PDF</a>
+          <a className="btn" href={`/api/audits/${audit.id}/export/md`} download>Download Markdown</a>
           {previous ? (
             <Link className="btn btn--primary" href={`/r/${audit.id}/compare`}>Compare with last audit ▸</Link>
           ) : (

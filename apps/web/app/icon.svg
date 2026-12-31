@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
-  <!-- The auditor from components/Portrait.tsx, redrawn on 16 pixels so he stays readable in a browser tab. favicon.ico is the same drawing. -->
-  <path fill="#0B0B0D" d="M0 0h16v16H0z"/>
-  <path fill="#80808C" d="M3 0h10v1h-10zM2 1h1v1h-1zM13 1h1v1h-1zM1 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM14 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM14 5h1v1h-1z"/>
-  <path fill="#EDEDED" d="M9 1h2v1h-2zM8 2h1v1h-1zM3 3h2v1h-2zM11 3h2v1h-2zM3 4h10v1h-10zM6 5h4v1h-4zM0 6h5v1h-5zM7 6h2v1h-2zM11 6h5v1h-5zM0 7h3v1h-3zM5 7h6v1h-6zM13 7h3v1h-3zM1 8h14v1h-14zM1 9h3v1h-3zM12 9h3v1h-3zM1 10h1v1h-1zM14 10h1v1h-1zM1 11h1v1h-1zM4 11h8v1h-8zM14 11h1v1h-1zM1 12h5v1h-5zM10 12h5v1h-5zM2 13h12v1h-12zM3 14h10v1h-10z"/>
-  <path fill="#ACACB4" d="M3 15h10v1h-10z"/>
-</svg>

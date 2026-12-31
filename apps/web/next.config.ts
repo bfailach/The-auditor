@@ -27,7 +27,7 @@ const config: NextConfig = {
     return {
       beforeFiles: [
         { source: "/", destination: "/en" },
-        { source: "/:path((?!(?:api|_next|en|es)(?:/|$)|(?:favicon\\.ico|icon\\.svg|apple-icon\\.png)$).*)", destination: "/en/:path" },
+        { source: "/:path((?!(?:api|_next|en|es)(?:/|$)|(?:favicon\\.ico|icon\\.png|apple-icon\\.png)$).*)", destination: "/en/:path" },
       ],
       afterFiles: [],
       fallback: [],

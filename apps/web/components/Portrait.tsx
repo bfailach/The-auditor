@@ -41,8 +41,6 @@ const SHADE = [
 ];
 const LINES = [
   ...both(5, 0, 5), ...both(6, 0, 2), ...both(18, 2, 3), ...both(19, 0, 4), ...both(20, 0, 6), ...both(21, 0, 8, 2),
-  // The corners that set the chin apart from the jaw
-  ...both(25, 8), ...both(26, 7, 7, 2),
 ];
 
 const TIPS_UP = [...both(20, 8, 9), ...both(19, 9)];

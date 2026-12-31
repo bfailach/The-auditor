@@ -9,6 +9,7 @@ import { AuditForm } from "@/components/AuditForm";
 import { CopyButton } from "@/components/CopyButton";
 import { LiveProgress } from "@/components/LiveProgress";
 import { Meter } from "@/components/Meter";
+import { moodFor, Portrait } from "@/components/Portrait";
 import { ProblemList } from "@/components/ProblemList";
 import { Win } from "@/components/Win";
 
@@ -112,10 +113,11 @@ export default async function ReportPage({ params }: Props) {
         <h2 id="sc" className="sr-only">{t.scores}</h2>
         <div className="win win--yellow" style={{ padding: "12px 18px 18px" }}>
           <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>{t.overall}</span><span className="rule" /></div>
-          <p style={{ margin: "10px 0 0", display: "flex", alignItems: "baseline", gap: 12 }}>
-            <span style={{ font: "700 88px/1 var(--sans)" }} aria-label={t.grade(audit.grade)}>{audit.grade}</span>
-            <span style={{ font: "600 20px/1 var(--mono)" }}>{audit.overall_score} / 100</span>
-          </p>
+          <div style={{ margin: "10px 0 0", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
+            <span style={{ font: "700 88px/1 var(--sans)" }} role="img" aria-label={t.grade(audit.grade)}>{audit.grade}</span>
+            <Portrait mood={moodFor(audit.grade)} width={112} />
+          </div>
+          <p style={{ margin: "12px 0 0", font: "600 20px/1 var(--mono)" }}>{audit.overall_score} / 100</p>
           <p style={{ margin: "8px 0 0", font: "500 13px/1.4 var(--mono)" }}>{t.problems(findings.length, criticals)}</p>
         </div>
         {CATEGORIES.map((c) => (

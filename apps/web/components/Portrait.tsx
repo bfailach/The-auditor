@@ -1,7 +1,7 @@
 /**
- * The auditor: a one-color pixel portrait that blinks, and pulls a face for each grade.
- * Everything is drawn in currentColor on whatever is behind it. Decorative: the grade is
- * always written next to it, so it is hidden from screen readers.
+ * The auditor: a broad pixel head that blinks, and pulls a face for each grade. It is drawn
+ * in light tones for a black background. Decorative: the grade is always written next to it,
+ * so it is hidden from screen readers.
  */
 export type Mood = "neutral" | "A" | "B" | "C" | "D" | "F";
 
@@ -9,73 +9,81 @@ export type Mood = "neutral" | "A" | "B" | "C" | "D" | "F";
 type Box = readonly [number, number, number, number];
 interface Look { brows: Box[]; eyes: Box[]; shut: Box[]; mouth: Box[] }
 
-export const WIDTH = 28;
-export const HEIGHT = 31;
+const WIDTH = 32;
+const HEIGHT = 30;
+const MIDDLE = WIDTH / 2;
+const COLOR = { skin: "#EDEDED", shade: "#ACACB4", rim: "#80808C", ink: "#0B0B0D" };
 
-/** Draw the left half; the right half is its mirror image. */
-const both = (...boxes: Box[]): Box[] => boxes.flatMap(([x, y, w, h]): Box[] => [[x, y, w, h], [WIDTH - x - w, y, w, h]]);
+/**
+ * The face is close to symmetrical, so columns count outwards from the middle: 0 touches the
+ * center line, 15 is the tip of an ear. `l` and `r` are the left and right side of the picture.
+ */
+const l = (y: number, from: number, to = from, h = 1): Box[] => [[MIDDLE - 1 - to, y, to - from + 1, h]];
+const r = (y: number, from: number, to = from, h = 1): Box[] => [[MIDDLE + from, y, to - from + 1, h]];
+const both = (y: number, from: number, to = from, h = 1): Box[] => [...l(y, from, to, h), ...r(y, from, to, h)];
 
-const HEAD: Box[] = [
-  // Hair, combed over from a parting on the left
-  [11, 0, 9, 1], [8, 1, 14, 1], [6, 2, 17, 1], [5, 3, 19, 1], [4, 4, 5, 1], [10, 4, 14, 1],
-  [4, 5, 4, 1], [10, 5, 14, 1], [4, 6, 3, 1], [12, 6, 12, 1],
-  ...both(
-    [4, 7, 2, 5], [5, 12, 1, 1],
-    // Ears, jaw and chin
-    [3, 12, 2, 1], [2, 13, 1, 3], [3, 16, 2, 1], [4, 14, 1, 1], [5, 14, 1, 8], [6, 22, 1, 1], [7, 23, 1, 1], [8, 24, 1, 1], [9, 25, 5, 1],
-    // Nose and moustache
-    [11, 15, 1, 2], [12, 17, 1, 1], [10, 18, 4, 1], [8, 19, 6, 1], [8, 20, 4, 1],
-    // Neck, collar and tie
-    [9, 26, 1, 1], [7, 27, 3, 1], [5, 28, 2, 1], [10, 28, 1, 1], [3, 29, 2, 1], [11, 29, 1, 1], [2, 30, 1, 1], [12, 27, 2, 2], [13, 29, 1, 2],
-  ),
+const SKIN = [
+  ...both(5, 0, 7), ...both(6, 0, 8), ...both(7, 0, 9, 5), ...both(12, 0, 10), ...both(13, 0, 12, 6),
+  // Square jaw, flat chin
+  ...both(19, 0, 12, 6), ...both(25, 0, 11), ...both(26, 0, 10), ...both(27, 0, 9), ...both(28, 0, 8, 2),
+  // Ears
+  ...both(13, 13, 14), ...both(14, 14, 15, 4), ...both(17, 13), ...both(18, 13, 14),
+  // Shine on the hair
+  ...r(1, 2, 3), ...r(1, 5, 6), ...r(2, 1), ...r(2, 4), ...r(3, 0), ...r(3, 3),
+];
+/** Black hair on a black background needs an edge. */
+const RIM = [...both(0, 0, 6), ...both(1, 7, 9), ...both(2, 10, 11), ...both(3, 12, 12, 10)];
+const SHADE = [...both(13, 1, 1, 5), ...both(17, 4, 6), ...both(19, 10, 11), ...both(20, 9, 10), ...both(21, 10), ...both(22, 10, 10, 2), ...both(24, 11), ...both(28, 0)];
+const HAIRLINE_NOSE_MOUSTACHE = [
+  ...both(5, 0, 5), ...both(6, 0, 2), ...both(18, 2, 3), ...both(19, 0, 4), ...both(20, 0, 6), ...both(21, 0, 8, 2),
 ];
 
-const TIPS_UP = both([7, 18, 1, 2]);
-const TIPS_LEVEL = both([7, 20, 1, 1]);
-const TIPS_DOWN = both([7, 20, 1, 2], [8, 21, 1, 1]);
-const SHUT = both([7, 14, 4, 1]);
+const TIPS_UP = [...both(20, 8, 9), ...both(19, 9)];
+const TIPS_LEVEL = both(23, 5, 8);
+const TIPS_DOWN = [...both(22, 9), ...both(23, 6, 9), ...both(24, 8, 9)];
+const SHUT = both(15, 3, 8);
 
 const LOOKS: Record<Mood, Look> = {
   neutral: {
-    brows: both([7, 10, 5, 2]),
-    eyes: both([7, 13, 4, 1], [8, 14, 2, 1]),
+    brows: [...both(10, 3, 9), ...both(11, 1, 9), ...both(12, 1, 4)],
+    eyes: [...both(14, 3, 8), ...both(15, 4, 6)],
     shut: SHUT,
-    mouth: [...TIPS_LEVEL, [12, 22, 4, 1]],
+    mouth: [...TIPS_LEVEL, ...both(24, 0, 2)],
   },
-  // Delighted: brows up, wide eyes, a grin
+  // Delighted: brows up, wide eyes, an open laugh
   A: {
-    brows: both([8, 8, 3, 1], [7, 9, 5, 1]),
-    eyes: both([8, 12, 2, 3], [7, 13, 1, 1], [10, 13, 1, 1]),
-    shut: both([8, 12, 2, 1], [7, 13, 1, 1], [10, 13, 1, 1]),
-    mouth: [...TIPS_UP, [10, 21, 8, 1], ...both([10, 22, 1, 1]), [11, 23, 6, 1]],
+    brows: [...both(8, 4, 7), ...both(9, 3, 9)],
+    eyes: [...both(12, 4, 6), ...both(13, 3), ...both(13, 5, 7), ...both(14, 3, 7), ...both(15, 4, 6)],
+    shut: [...both(13, 4, 6), ...both(14, 3), ...both(14, 7)],
+    mouth: [...TIPS_UP, ...both(23, 6), ...both(24, 0, 6), ...both(25, 0, 5), ...both(26, 0, 3)],
   },
-  // Satisfied: a small smile
+  // Satisfied: relaxed brows, a small smile
   B: {
-    brows: both([7, 10, 5, 1]),
-    eyes: both([8, 12, 2, 2], [7, 12, 4, 1]),
+    brows: [...both(10, 3, 8), ...both(11, 3, 9)],
+    eyes: [...both(14, 3, 7), ...both(15, 4, 6)],
     shut: SHUT,
-    mouth: [...TIPS_UP, ...both([10, 22, 1, 1]), [11, 23, 6, 1]],
+    mouth: [...TIPS_UP, ...both(24, 4, 5), ...both(25, 0, 3)],
   },
   // Not convinced: one brow up, a crooked mouth
   C: {
-    brows: [[7, 11, 5, 2], [16, 8, 4, 1], [16, 9, 5, 1], [20, 10, 1, 1]],
-    eyes: [[7, 14, 4, 1], [8, 15, 1, 1], [17, 12, 4, 1], [18, 13, 2, 2]],
+    brows: [...l(10, 3, 9), ...l(11, 1, 9), ...l(12, 1, 4), ...r(8, 3, 7), ...r(9, 3, 9)],
+    eyes: [...l(14, 3, 8), ...l(15, 4, 6), ...r(12, 3, 8), ...r(13, 4, 6, 3)],
     shut: SHUT,
-    mouth: [...TIPS_LEVEL, [11, 23, 4, 1], [15, 22, 3, 1]],
+    mouth: [...TIPS_LEVEL, ...l(25, 0, 3), ...r(24, 0, 3)],
   },
   // Displeased: brows slanting in, narrow eyes, a frown
   D: {
-    brows: both([6, 9, 2, 2], [8, 10, 2, 2], [10, 11, 2, 2]),
-    eyes: both([7, 13, 3, 1], [8, 14, 3, 1]),
+    brows: [...both(9, 7, 9), ...both(10, 5, 9), ...both(11, 2, 7), ...both(12, 1, 4), ...both(13, 1, 2)],
+    eyes: [...both(14, 4, 8), ...both(15, 3, 5)],
     shut: SHUT,
-    mouth: [...TIPS_DOWN, [11, 22, 6, 1], ...both([10, 23, 1, 1])],
+    mouth: [...TIPS_DOWN, ...both(24, 0, 2), ...both(25, 3, 4)],
   },
   // Furious: brows down to the nose, glaring eyes, bared teeth
   F: {
-    brows: both([6, 8, 2, 2], [7, 9, 2, 2], [8, 10, 2, 2], [10, 11, 2, 2], [12, 12, 1, 2]),
-    eyes: both([7, 12, 1, 3], [8, 14, 3, 1], [9, 13, 1, 1]),
+    brows: [...both(8, 8, 9), ...both(9, 6, 9), ...both(10, 4, 8), ...both(11, 2, 6), ...both(12, 0, 4), ...both(13, 0, 2)],
+    eyes: [...both(14, 3, 8), ...both(15, 3), ...both(15, 5), ...both(15, 8), ...both(16, 4, 7)],
     shut: SHUT,
-    mouth: [...TIPS_DOWN, [10, 21, 8, 1], ...both([10, 22, 1, 1]), [10, 23, 8, 1], ...both([12, 22, 1, 1])],
+    mouth: [...TIPS_DOWN, ...both(23, 0, 5), ...both(24, 0, 0, 2), ...both(24, 2, 2, 2), ...both(24, 5, 5, 2), ...both(26, 0, 5)],
   },
 };
 
@@ -83,7 +91,7 @@ const path = (boxes: Box[]) => boxes.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}
 
 function Expression({ look, className }: { look: Look; className?: string }) {
   return (
-    <g className={className}>
+    <g className={className} fill={COLOR.ink}>
       <path d={path([...look.brows, ...look.mouth])} />
       <path className="portrait-open" d={path(look.eyes)} />
       <path className="portrait-shut" d={path(look.shut)} />
@@ -99,9 +107,12 @@ export const moodFor = (grade: string | null | undefined): Mood => (isMood(grade
 /** With a mood, the face starts out neutral and then reacts. Place it inside another svg with x, y and width. */
 export function Portrait({ mood = "neutral", width, x, y }: { mood?: Mood; width: number; x?: number; y?: number }) {
   return (
-    <svg className={`portrait portrait--${mood}`} x={x} y={y} width={width} height={(width / WIDTH) * HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
+    <svg className={`portrait portrait--${mood}`} x={x} y={y} width={width} height={(width / WIDTH) * HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} shapeRendering="crispEdges" aria-hidden="true">
       <g className="portrait-head">
-        <path d={path(HEAD)} />
+        <path d={path(RIM)} fill={COLOR.rim} />
+        <path d={path(SKIN)} fill={COLOR.skin} />
+        <path d={path(SHADE)} fill={COLOR.shade} />
+        <path d={path(HAIRLINE_NOSE_MOUSTACHE)} fill={COLOR.ink} />
         {mood !== "neutral" && <Expression look={LOOKS.neutral} className="portrait-before" />}
         <Expression look={LOOKS[mood]} className={mood === "neutral" ? undefined : "portrait-after"} />
       </g>

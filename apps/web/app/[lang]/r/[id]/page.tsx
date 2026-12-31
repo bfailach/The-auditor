@@ -115,7 +115,7 @@ export default async function ReportPage({ params }: Props) {
           <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>{t.overall}</span><span className="rule" /></div>
           <div style={{ margin: "10px 0 0", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
             <span style={{ font: "700 88px/1 var(--sans)" }} role="img" aria-label={t.grade(audit.grade)}>{audit.grade}</span>
-            <Portrait mood={moodFor(audit.grade)} width={112} />
+            <div className="portrait-tile"><Portrait mood={moodFor(audit.grade)} width={96} /></div>
           </div>
           <p style={{ margin: "12px 0 0", font: "600 20px/1 var(--mono)" }}>{audit.overall_score} / 100</p>
           <p style={{ margin: "8px 0 0", font: "500 13px/1.4 var(--mono)" }}>{t.problems(findings.length, criticals)}</p>

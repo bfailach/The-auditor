@@ -22,8 +22,8 @@ export function Engine() {
       <g stroke="#5C5C66" strokeWidth={1.5} fill="none">
         {traces.map((d, i) => <path key={i} d={d} />)}
       </g>
-      <rect x={265} y={165} width={190} height={190} fill="#EDEDED" stroke="#9A9AA2" strokeWidth={2} />
-      <g color="#0B0B0D"><Portrait x={276} y={168} width={168} /></g>
+      <rect x={265} y={165} width={190} height={190} fill="#0B0B0D" stroke="#9A9AA2" strokeWidth={2} />
+      <Portrait x={270} y={176} width={180} />
       {label(34, 22, 66, "#6FF0F0", "[A11Y]")}
       {label(554, 22, 66, "#FFE14D", "[PERF]")}
       {label(34, 452, 57, "#FF9C9C", "[SEC]")}

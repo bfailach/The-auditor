@@ -46,7 +46,9 @@ h1.page-title { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.05;
 
 /* The auditor's portrait. At rest, and with reduced motion, it shows its final expression with
    the eyes open. Animations only add the blink and the change from a straight face. */
-.portrait { display: block; flex: 0 1 auto; min-width: 0; overflow: visible; }
+.portrait { display: block; overflow: visible; }
+.portrait-tile { flex: 0 1 112px; min-width: 0; padding: 8px; background: var(--desk); }
+.portrait-tile .portrait { width: 100%; height: auto; }
 .portrait-shut, .portrait-before { opacity: 0; }
 .portrait-open { animation: portrait-open 5s steps(1) infinite; }
 .portrait-shut { animation: portrait-shut 5s steps(1) infinite; }

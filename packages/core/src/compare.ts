@@ -13,6 +13,8 @@ export interface Comparison<F extends ComparableFinding> {
   stillOpen: F[];
   /** null when either audit has no score for that category. */
   scoreChange: { overall: number } & Record<Category, number | null>;
+  /** The category whose score moved most, or null if none did. */
+  biggestMove: { category: Category; points: number } | null;
   /** e.g. "7 problems fixed, 2 new, performance up 12 points" */
   headline: string;
 }
@@ -44,8 +46,7 @@ export function compareAudits<F extends ComparableFinding>(
   const biggest = CATEGORIES.map((c) => [c, scoreChange[c] ?? 0] as const).sort(
     (a, b) => Math.abs(b[1]) - Math.abs(a[1]),
   )[0];
-  if (biggest && biggest[1] !== 0) {
-    parts.push(`${biggest[0]} ${biggest[1] > 0 ? "up" : "down"} ${Math.abs(biggest[1])} points`);
-  }
-  return { fixed, added, stillOpen, scoreChange, headline: parts.join(", ") };
+  const biggestMove = biggest && biggest[1] !== 0 ? { category: biggest[0], points: biggest[1] } : null;
+  if (biggestMove) parts.push(`${biggestMove.category} ${biggestMove.points > 0 ? "up" : "down"} ${Math.abs(biggestMove.points)} points`);
+  return { fixed, added, stillOpen, scoreChange, biggestMove, headline: parts.join(", ") };
 }

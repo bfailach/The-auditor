@@ -365,7 +365,7 @@ export async function renderPdf(r: FixReport): Promise<Buffer> {
 
   w.text(t.kicker(r.reference).toUpperCase(), { ...LABEL, after: 6 });
   w.text(r.host.toUpperCase(), { face: "sansBold", size: 28, lead: 32, tag: "H1", after: 4 });
-  w.text(`${r.url}\n${fmtDateTime(r.finished)}`, { ...META, after: 16 });
+  w.text(`${r.url}\n${fmtDateTime(r.finished, r.lang)}`, { ...META, after: 16 });
   scores(w, r, t);
 
   outline.addItem(t.summary);

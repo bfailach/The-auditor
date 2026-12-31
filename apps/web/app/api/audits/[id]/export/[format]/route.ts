@@ -1,8 +1,8 @@
+import { toLang } from "@auditor/core";
 import { getReport, shortId } from "@/lib/audits";
 import { renderMarkdown } from "@/lib/report/markdown";
 import { buildReport, reportFilename } from "@/lib/report/model";
 import { renderPdf } from "@/lib/report/pdf";
-import { isReportLang } from "@/lib/report/text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,8 +17,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string; for
   if (!data) return new Response("Not found", { status: 404 });
   if (data.audit.status !== "done") return new Response("This audit has no finished report.", { status: 409 });
 
-  const lang = new URL(req.url).searchParams.get("lang");
-  const report = buildReport(data, shortId(data.audit.id), isReportLang(lang) ? lang : "en");
+  const lang = toLang(new URL(req.url).searchParams.get("lang"));
+  const report = buildReport(data, shortId(data.audit.id), lang);
   const body = format === "pdf" ? new Uint8Array(await renderPdf(report)) : renderMarkdown(report);
   return new Response(body, {
     headers: {

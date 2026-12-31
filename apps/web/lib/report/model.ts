@@ -1,4 +1,4 @@
-import { CATEGORIES, getFix, SEVERITIES, type Category, type FixEntry, type Scores, type Severity } from "@auditor/core";
+import { CATEGORIES, findingTitle, getFix, translateEvidence, translateMessage, SEVERITIES, type Category, type FixEntry, type Scores, type Severity } from "@auditor/core";
 import type { AuditRow, FindingRow, PageRow } from "../audits";
 import { fmtMs } from "../ui";
 import { REPORT_TEXT, type ReportLang } from "./text";
@@ -50,12 +50,12 @@ export function buildReport(
     number: i + 1,
     severity: f.severity,
     category: f.category,
-    title: f.title,
+    title: findingTitle(f, lang),
     where: isSiteWide(f) ? null : f.pages,
-    evidence: f.evidence.filter((e) => e.trim()),
+    evidence: f.evidence.filter((e) => e.trim()).map((e) => translateEvidence(e, lang)),
     reference: f.reference,
     helpUrl: f.help_url && /^https?:\/\//.test(f.help_url) ? f.help_url : null,
-    fix: getFix(f.rule_id),
+    fix: getFix(f.rule_id, lang),
   }));
   const m = audit.metrics ?? {};
   const overall = audit.overall_score ?? 0;
@@ -86,13 +86,13 @@ export function buildReport(
         : null,
     summary,
     problems,
-    pages: pages.map((p) => ({ path: p.path, error: p.error ?? (p.status_code && p.status_code >= 400 ? `HTTP ${p.status_code}` : null) })),
+    pages: pages.map((p) => ({ path: p.path, error: p.error ? translateMessage(p.error, lang) : (p.status_code && p.status_code >= 400 ? `HTTP ${p.status_code}` : null) })),
   };
 }
 
-/** e.g. "example.com-audit-2026-12-31.pdf". The host comes from a typed URL, so keep only safe characters. */
+/** e.g. "example.com-audit-2026-12-31.pdf", or "-auditoria-" in Spanish. The host comes from a typed URL, so keep only safe characters. */
 export const reportFilename = (r: FixReport, ext: string) =>
-  `${r.host.replace(/[^a-z0-9.-]+/gi, "-").slice(0, 100)}-audit-${r.finished.toISOString().slice(0, 10)}.${ext}`;
+  `${r.host.replace(/[^a-z0-9.-]+/gi, "-").slice(0, 100)}-${REPORT_TEXT[r.lang].fileWord}-${r.finished.toISOString().slice(0, 10)}.${ext}`;
 
 /** Text from the audited site can hold control and text-direction characters that garble a document. */
 export const clean = (s: string) =>

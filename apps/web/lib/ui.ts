@@ -1,4 +1,4 @@
-import type { Category } from "@auditor/core";
+import type { Category, Lang } from "@auditor/core";
 
 export const CAT_COLOR: Record<Category, string> = {
   accessibility: "#6FF0F0",
@@ -15,10 +15,16 @@ export const CAT_DASH: Record<Category, string | undefined> = {
   seo: undefined,
 };
 
-export const fmtDate = (d: Date | string) =>
-  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).toUpperCase();
+const LOCALE: Record<Lang, string> = { en: "en-GB", es: "es-ES" };
 
-export const fmtDateTime = (d: Date | string) =>
-  new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).toUpperCase() + " UTC";
+export const fmtDate = (d: Date | string, lang: Lang = "en") =>
+  new Date(d).toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).toUpperCase();
+
+/** Without the year, for headings and chart axes. */
+export const fmtDay = (d: Date | string, lang: Lang = "en") =>
+  new Date(d).toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", timeZone: "UTC" }).toUpperCase();
+
+export const fmtDateTime = (d: Date | string, lang: Lang = "en") =>
+  new Date(d).toLocaleString(LOCALE[lang], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).toUpperCase() + " UTC";
 
 export const fmtMs = (ms?: number | null) => (ms == null ? "–" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);

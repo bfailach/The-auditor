@@ -1,8 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { Lang } from "@auditor/core";
+import { dict, localPath } from "@/lib/i18n";
 
-export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: string; compact?: boolean }) {
+export function AuditForm({ lang, initialUrl = "", compact = false }: { lang: Lang; initialUrl?: string; compact?: boolean }) {
+  const t = dict(lang).form;
   const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
   const [error, setError] = useState<string | null>(null);
@@ -16,17 +19,17 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
       const res = await fetch("/api/audits", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, lang }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Something went wrong. Try again.");
+        setError(data.error ?? t.failed);
         setBusy(false);
         return;
       }
-      router.push(data.report);
+      router.push(localPath(lang, data.report));
     } catch {
-      setError("Couldn't reach the auditor. Check your connection and try again.");
+      setError(t.offline);
       setBusy(false);
     }
   }
@@ -35,7 +38,7 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
     return (
       <form onSubmit={submit} style={{ display: "contents" }}>
         <button type="submit" className="btn btn--primary" disabled={busy}>
-          {busy ? "Starting…" : "Re-audit now ▸"}
+          {busy ? t.starting : t.reaudit}
         </button>
         {error && <p className="form-error" role="alert">{error}</p>}
       </form>
@@ -44,7 +47,7 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
 
   return (
     <form onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <label htmlFor="url" className="field-label">WEBSITE ADDRESS</label>
+      <label htmlFor="url" className="field-label">{t.label}</label>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
         <input
           id="url"
@@ -52,7 +55,7 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
           type="url"
           inputMode="url"
           autoComplete="url"
-          placeholder="https://your-site.com"
+          placeholder={t.placeholder}
           aria-describedby="url-help"
           aria-invalid={error ? true : undefined}
           aria-errormessage={error ? "url-error" : undefined}
@@ -62,11 +65,11 @@ export function AuditForm({ initialUrl = "", compact = false }: { initialUrl?: s
           onChange={(e) => setUrl(e.target.value)}
         />
         <button type="submit" className="btn btn--primary" style={{ minHeight: "var(--field-height, 52px)" }} disabled={busy}>
-          {busy ? "Starting…" : "Run audit ▸"}
+          {busy ? t.starting : t.run}
         </button>
       </div>
       <p id="url-help" className="mono" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-        Public sites only. Home page plus up to 10 linked pages. Takes about a minute.
+        {t.help}
       </p>
       {error && <p id="url-error" className="form-error" role="alert">{error}</p>}
     </form>

@@ -11,7 +11,7 @@ export const es: Dict = {
   nav: {
     skip: "Saltar al contenido",
     main: "Principal",
-    newAudit: "NUEVA AUDITORÍA",
+    newAudit: "AUDITAR",
     how: "CÓMO PUNTÚA",
     otherShort: "EN",
     otherLong: "English",
@@ -20,7 +20,7 @@ export const es: Dict = {
   home: {
     engine: "El motor",
     auditASite: "Audita un sitio",
-    headline: ["Pega una URL.", "Recibe un informe con puntuación."],
+    headline: ["Pega una URL.", "Recibe un informe."],
     intro: "Accesibilidad, rendimiento, seguridad y SEO, revisados en un navegador real. Cada problema viene con una explicación sencilla y el código que lo soluciona.",
     whatGetsChecked: "Qué se revisa",
     tags: { accessibility: "ACCESIBILIDAD", performance: "RENDIMIENTO", security: "SEGURIDAD", seo: "SEO + BUENAS PRÁCTICAS" },
@@ -46,7 +46,7 @@ export const es: Dict = {
     run: "Auditar ▸",
     reaudit: "Volver a auditar ▸",
     starting: "Iniciando…",
-    help: "Solo sitios públicos. Página de inicio y hasta 10 páginas enlazadas. Tarda alrededor de un minuto.",
+    help: "Solo sitios públicos. Inicio y hasta 10 páginas más. Cerca de un minuto.",
     failed: "Algo salió mal. Inténtalo de nuevo.",
     offline: "No se pudo conectar con el auditor. Revisa tu conexión e inténtalo de nuevo.",
   },

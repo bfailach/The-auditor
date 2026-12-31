@@ -1,5 +1,5 @@
 import { inflateSync } from "node:zlib";
-import type { Scores } from "@auditor/core";
+import type { Lang, Scores } from "@auditor/core";
 import { describe, expect, it } from "vitest";
 import type { AuditRow, FindingRow, PageRow } from "../lib/audits";
 import { renderMarkdown } from "../lib/report/markdown";
@@ -17,7 +17,7 @@ const finding = (over: Partial<FindingRow>): FindingRow => ({
   pages: ["/"], count: 2, evidence: ['<img src="/a.png">'], reference: "WCAG 1.1.1", help_url: null, ...over,
 });
 const page = (over: Partial<PageRow> = {}): PageRow => ({ position: 0, url: "https://a.example/", path: "/", status_code: 200, load_ms: 100, problems: 1, error: null, ...over });
-const build = (findings: FindingRow[], pages = [page()]) => buildReport({ audit, scores, findings, pages }, "A-ABCDEF", "en");
+const build = (findings: FindingRow[], pages = [page()], lang: Lang = "en") => buildReport({ audit, scores, findings, pages }, "A-ABCDEF", lang);
 
 const pageCount = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b(?!s)/g) ?? []).length;
 const inflated = (pdf: Buffer) =>
@@ -35,6 +35,19 @@ describe("fix report", () => {
     expect(md).toContain('alt="Open Tuesday to Sunday');
     expect(md).toContain("| SEO | Not measured |");
     expect(md).toContain("SEO couldn't be measured this time");
+  });
+
+  it("is written in Spanish from the same saved report", async () => {
+    const r = build([finding({}), finding({ severity: "minor", rule_id: "sec-nosniff", category: "security", evidence: ["(missing)"] })], [page({ error: "Reading the page took longer than 15 s" })], "es");
+    const md = renderMarkdown(r);
+    expect(md).toContain("### 1. 2 imágenes no tienen descripción de texto");
+    expect(md).toContain('alt="Abierto de martes a domingo');
+    expect(md).toContain("(falta)");
+    expect(md).toContain("La lectura de la página tardó más de 15 s");
+    expect(md).toContain("2 problemas: 1 crítico y 1 menor.");
+    expect(md).toContain("31 DIC 2026");
+    expect(reportFilename(r, "pdf")).toBe("a.example-auditoria-2026-12-31.pdf");
+    expect((await renderPdf(r)).toString("latin1")).toContain("/Lang (es)");
   });
 
   it("says so when a rule has no hand-written fix", () => {

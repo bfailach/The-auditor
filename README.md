@@ -33,7 +33,7 @@
 
 The auditor is a website checker for people who aren't specialists. You paste an address, and a real headless browser opens your home page and up to 10 pages it links to. About a minute later you get one report: an overall grade, a score for each of the four areas, and every problem found, worst first.
 
-Each problem says what's wrong, why it matters, who it affects and where it was seen, with a before/after code fix from a hand-written library of 60+ entries. Every report has its own share link, and a re-audit shows what got fixed, what's new and how each score moved. An automated report is a starting point: it doesn't replace a manual accessibility review or a security test.
+Each problem says what's wrong, why it matters, who it affects and where it was seen, with a before/after code fix from a hand-written library of 60+ entries. The site, the reports and both downloads come in English and in [Spanish](https://auditor-web-520930338841.us-central1.run.app/es). Every report has its own share link, and a re-audit shows what got fixed, what's new and how each score moved. An automated report is a starting point: it doesn't replace a manual accessibility review or a security test.
 
 ## What it checks
 

@@ -16,6 +16,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   // English lives at the plain addresses it always had and Spanish under /es. Both are the
   // pages under app/[lang], so a plain address is served from /en, and /en/how is only /how.
+  // The site icons in app/ have no language and keep their own addresses.
   async redirects() {
     return [
       { source: "/en", destination: "/", permanent: true },
@@ -26,7 +27,7 @@ const config: NextConfig = {
     return {
       beforeFiles: [
         { source: "/", destination: "/en" },
-        { source: "/:path((?!(?:api|_next|en|es)(?:/|$)).*)", destination: "/en/:path" },
+        { source: "/:path((?!(?:api|_next|en|es)(?:/|$)|(?:favicon\\.ico|icon\\.svg|apple-icon\\.png)$).*)", destination: "/en/:path" },
       ],
       afterFiles: [],
       fallback: [],

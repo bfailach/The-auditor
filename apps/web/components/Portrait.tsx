@@ -10,7 +10,7 @@ type Box = readonly [number, number, number, number];
 interface Look { brows: Box[]; eyes: Box[]; shut: Box[]; mouth: Box[] }
 
 const WIDTH = 32;
-const HEIGHT = 30;
+const HEIGHT = 29;
 const MIDDLE = WIDTH / 2;
 const COLOR = { skin: "#EDEDED", shade: "#ACACB4", rim: "#80808C", ink: "#0B0B0D" };
 
@@ -24,8 +24,8 @@ const both = (y: number, from: number, to = from, h = 1): Box[] => [...l(y, from
 
 const SKIN = [
   ...both(5, 0, 7), ...both(6, 0, 8), ...both(7, 0, 9, 5), ...both(12, 0, 10), ...both(13, 0, 12, 6),
-  // Square jaw, flat chin
-  ...both(19, 0, 12, 6), ...both(25, 0, 11), ...both(26, 0, 10), ...both(27, 0, 9), ...both(28, 0, 8, 2),
+  // The jaw steps in below the ears to a narrower, flat chin
+  ...both(19, 0, 12, 4), ...both(23, 0, 11, 2), ...both(25, 0, 10), ...both(26, 0, 9), ...both(27, 0, 8), ...both(28, 0, 7),
   // Ears
   ...both(13, 13, 14), ...both(14, 14, 15, 4), ...both(17, 13), ...both(18, 13, 14),
   // Shine on the hair
@@ -33,9 +33,16 @@ const SKIN = [
 ];
 /** Black hair on a black background needs an edge. */
 const RIM = [...both(0, 0, 6), ...both(1, 7, 9), ...both(2, 10, 11), ...both(3, 12, 12, 10)];
-const SHADE = [...both(13, 1, 1, 5), ...both(17, 4, 6), ...both(19, 10, 11), ...both(20, 9, 10), ...both(21, 10), ...both(22, 10, 10, 2), ...both(24, 11), ...both(28, 0)];
-const HAIRLINE_NOSE_MOUSTACHE = [
+const SHADE = [
+  // Nose and eye bags
+  ...both(13, 1, 1, 5), ...both(17, 4, 6),
+  // Edge of the jaw and chin, and the cleft
+  ...both(20, 12, 12, 3), ...both(23, 11, 11, 2), ...both(25, 10), ...both(26, 9), ...both(27, 8), ...both(28, 0, 7), ...both(27, 0),
+];
+const LINES = [
   ...both(5, 0, 5), ...both(6, 0, 2), ...both(18, 2, 3), ...both(19, 0, 4), ...both(20, 0, 6), ...both(21, 0, 8, 2),
+  // The corners that set the chin apart from the jaw
+  ...both(25, 8), ...both(26, 7, 7, 2),
 ];
 
 const TIPS_UP = [...both(20, 8, 9), ...both(19, 9)];
@@ -112,7 +119,7 @@ export function Portrait({ mood = "neutral", width, x, y }: { mood?: Mood; width
         <path d={path(RIM)} fill={COLOR.rim} />
         <path d={path(SKIN)} fill={COLOR.skin} />
         <path d={path(SHADE)} fill={COLOR.shade} />
-        <path d={path(HAIRLINE_NOSE_MOUSTACHE)} fill={COLOR.ink} />
+        <path d={path(LINES)} fill={COLOR.ink} />
         {mood !== "neutral" && <Expression look={LOOKS.neutral} className="portrait-before" />}
         <Expression look={LOOKS[mood]} className={mood === "neutral" ? undefined : "portrait-after"} />
       </g>

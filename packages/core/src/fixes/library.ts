@@ -1,4 +1,6 @@
+import type { Lang } from "../i18n/lang.ts";
 import type { Category, Severity } from "../types.ts";
+import { AXE_TITLES_ES, FIXES_ES } from "./library.es.ts";
 
 /**
  * The hand-written fix library. Every problem the auditor reports is looked up here
@@ -765,6 +767,14 @@ export const FIXES: Record<string, FixEntry> = {
   },
 };
 
-export function getFix(ruleId: string): FixEntry | undefined {
-  return FIXES[ruleId];
+/** The fix for a rule, in the reader's language. */
+export function getFix(ruleId: string, lang: Lang = "en"): FixEntry | undefined {
+  const fix = FIXES[ruleId];
+  return fix && lang === "es" ? { ...fix, ...FIXES_ES[ruleId] } : fix;
+}
+
+/** Headline of a saved finding. The worker stores it in English; other languages are written here. */
+export function findingTitle(f: { rule_id: string; title: string; count: number; pages: string[] }, lang: Lang = "en"): string {
+  if (lang === "en") return f.title;
+  return FIXES_ES[f.rule_id]?.title(f.count, f.pages.length) ?? AXE_TITLES_ES[f.rule_id] ?? f.title;
 }

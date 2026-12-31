@@ -43,7 +43,7 @@ export function renderMarkdown(r: FixReport): string {
   const t = REPORT_TEXT[r.lang];
   const out: string[] = [
     `# ${text(t.title(r.host))}`,
-    `${inlineCode(r.url)} · ${fmtDateTime(r.finished)} · ${t.report} ${r.reference}`,
+    `${inlineCode(r.url)} · ${fmtDateTime(r.finished, r.lang)} · ${t.report} ${r.reference}`,
     `## ${t.scores}`,
     [
       `| ${t.area} | ${t.score} | ${t.whatItAsks} |`,

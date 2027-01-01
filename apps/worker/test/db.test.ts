@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AuditResult } from "@auditor/core";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { claimAudit, markFailed, saveResult } from "../src/db.ts";
+import { appendLog, claimAudit, markFailed, saveResult } from "../src/db.ts";
 
 // Needs a throwaway Postgres: TEST_DATABASE_URL=postgres://… npm test
 const url = process.env.TEST_DATABASE_URL;
@@ -38,6 +38,12 @@ describe.skipIf(!url)("audit rows", () => {
     expect(await saveResult(pool, "two", result())).toBe(true);
     const { rows } = await pool.query(`select category from scores where audit_id = 'two' order by 1`);
     expect(rows.map((r) => r.category)).toEqual(["accessibility", "security", "seo"]);
+  });
+  it("stores a log line with characters that Postgres refuses in JSON", async () => {
+    await add("five", "running");
+    await appendLog(pool, "five", { t: 1, status: "warn", text: "Couldn't check /a\u0000: \ud83d" });
+    const { rows } = await pool.query(`select log from audits where id = 'five'`);
+    expect(rows[0].log[0].text).toBe("Couldn't check /a: ");
   });
   it("does not bring a cancelled audit back as done", async () => {
     await add("three", "cancelled");

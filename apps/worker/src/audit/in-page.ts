@@ -1,6 +1,8 @@
 // Scripts evaluated inside the audited page. Kept as plain-JavaScript strings so the
 // TypeScript build can't inject helpers that don't exist in the page.
 
+import { storable } from "@auditor/core";
+
 export interface PageFacts {
   title: string | null;
   description: string | null;
@@ -75,6 +77,37 @@ export function readPageFacts(raw: unknown): PageFacts {
     links,
     libraries,
   };
+}
+
+export interface AxeViolation {
+  id: string;
+  impact: string | null;
+  help: string;
+  helpUrl: string | undefined;
+  tags: string[];
+  count: number;
+  html: string[];
+}
+
+/**
+ * axe-core runs inside the audited page too, so its results get the same treatment. Real
+ * ones pass unchanged: there are about 100 rules, with short names and a guidance page at Deque.
+ */
+export function readAxeViolations(raw: unknown): AxeViolation[] {
+  const out: AxeViolation[] = [];
+  for (const v of Array.isArray(raw) ? raw.slice(0, 150) : []) {
+    if (!v || typeof v.id !== "string" || !/^[a-z][a-z0-9-]{1,60}$/.test(v.id) || !Array.isArray(v.nodes)) continue;
+    out.push({
+      id: v.id,
+      impact: text(v.impact, 20),
+      help: storable(text(v.help, 200) || v.id, 200),
+      helpUrl: typeof v.helpUrl === "string" && v.helpUrl.length < 300 && /^https:\/\/dequeuniversity\.com\/[\w./?=&%-]*$/.test(v.helpUrl) ? v.helpUrl : undefined,
+      tags: (Array.isArray(v.tags) ? v.tags.slice(0, 40) : []).filter((t: unknown) => typeof t === "string" && t.length < 60),
+      count: Math.min(v.nodes.length, 10_000),
+      html: v.nodes.slice(0, 4).map((n: { html?: unknown } | null) => storable(text(n?.html, 400), 400)).filter(Boolean),
+    });
+  }
+  return out;
 }
 
 export const LOAD_TIME_MS = `(() => {

@@ -50,3 +50,29 @@ With `AUDITOR_CHROMIUM_SANDBOX=require` and a non-root user, an audit finished w
 ## AI tool references
 
 None were found in tracked files: no dependencies, prompts, configuration or text.
+
+## Second review, January 2027
+
+Scope: what was added since the first one: the Spanish site, the PDF and Markdown downloads, the portrait, the tunnel and the wider layout.
+
+| # | Severity | Finding | Change |
+|---|---|---|---|
+| 1 | High | A whole audit was lost if text from the site couldn't be stored. Evidence is cut at 400 characters, which can split an emoji in two, and Postgres refuses half a character, or a NUL, inside JSON | [`storable`](../packages/core/src/text.ts) cleans evidence, titles, log lines and errors |
+| 2 | Medium | Anyone with a report's link could keep the web app busy. A PDF took 2.5 s of processor time for 90 problems with full evidence, on a service with one CPU, and was drawn again for every request | PDFs are drawn one at a time, the latest 12 are kept, and a seventh request in the queue gets a 503 |
+| 3 | Medium | axe-core's results come from inside the audited page and were saved as they came. With invented titles of 3,000 characters a PDF took 11 s | Rule names, titles, links and counts are checked and cut to size |
+| 4 | Low | A problem seen only on the home page was labelled "site-wide" in the report, but not in its downloads | Both use the same rule. The label is "home page" |
+| 5 | Low | Pages that answered with an error, such as 404, counted as checked | They are listed, not counted |
+| 6 | Low | The Markdown file is offered for coding tools and holds text copied from the audited site | It says that this text is data, not instructions |
+| 7 | Low | `ws`, used by Lighthouse, had two published denial-of-service flaws | Updated to 8.23.4 |
+
+| Check | Result |
+|---|---|
+| `npm test` with a local Postgres 16 | 124 of 124 |
+| `npm run typecheck`, `npm run build` | Both pass |
+| `npm run bench` | 30 of 30 problems, 2 of 2 internal requests blocked, 6 of 6 addresses refused |
+| `npm run test:hostile` | 7 of 7 |
+| Production build: home, method, report, comparison and not-found pages, in English and Spanish, at 1440 and 390 px | No axe violations (WCAG 2.2 A and AA tags), no sideways scrolling |
+
+`npm audit` still names jQuery 1.12.4. It is a development dependency that the benchmark site uses on purpose, so that the auditor has an old version to find.
+
+Not checked: the changes on Cloud Run, and the Spanish text by a second reader.

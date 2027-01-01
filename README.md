@@ -107,6 +107,8 @@ The auditor fetches addresses that strangers type, from inside a cloud account. 
 - **Limits on each audit**: 8 minutes in total, 300 MB downloaded, 256 connections at once and a time limit on every script that runs in the page. Downloads are refused, pop-ups are closed and redirects to another site aren't audited.
 - **Chromium's sandbox.** The worker runs as a non-root user and starts Chromium with its sandbox. Where the kernel doesn't allow it, the default (`AUDITOR_CHROMIUM_SANDBOX=auto`) logs a warning and continues without it; `require` refuses to audit.
 - **Reports aren't listed.** Anyone with a report's link can open it, and search engines are told not to index it. History and comparisons only include audits by the same visitor.
+- **Downloads are queued.** Drawing a PDF is the heaviest thing the web app does, so it draws one at a time, keeps the latest 12 and answers 503 when more than six wait.
+- **Results from the page are checked too.** axe-core and the page reader run inside the audited page, which could tamper with them, so their results are checked and cut to size before they are saved.
 - **Rate limits**: 3 audits per visitor per hour, 50 a day site-wide and 3 running at once, checked in one locked transaction. Visitors are known by a salted hash, never a raw IP.
 - **Polite**: passive checks only, no attack traffic. It respects robots.txt and says who it is: `… TheAuditor/0.1 (+https://github.com/bfailach/the-auditor)`.
 

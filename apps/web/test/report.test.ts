@@ -3,7 +3,8 @@ import type { Lang, Scores } from "@auditor/core";
 import { describe, expect, it } from "vitest";
 import type { AuditRow, FindingRow, PageRow } from "../lib/audits";
 import { renderMarkdown } from "../lib/report/markdown";
-import { buildReport, reportFilename } from "../lib/report/model";
+import { inTurn, remember, TooBusy } from "../lib/report/export";
+import { buildReport, isSiteWide, reportFilename, safeLink } from "../lib/report/model";
 import { renderPdf } from "../lib/report/pdf";
 
 const audit = {
@@ -88,5 +89,59 @@ describe("fix report", () => {
     const drawn = inflated(pdf).filter((s) => s.includes("BDC"));
     expect(drawn.length).toBe(pageCount(pdf));
     for (const s of drawn) expect(s.match(/\bBDC\b/g)!.length).toBe(s.match(/\bEMC\b/g)!.length);
+  });
+
+  it("keeps guidance links from ending early or running code", () => {
+    expect(safeLink("javascript:alert(1)")).toBeNull();
+    expect(safeLink("not a link")).toBeNull();
+    expect(safeLink(null)).toBeNull();
+    expect(safeLink("https://a.example/x> <script>")).not.toMatch(/[<> ]/);
+  });
+
+  it("tells a problem of the whole site from one on the home page only", () => {
+    expect(isSiteWide({ rule_id: "sec-nosniff" })).toBe(true);
+    expect(isSiteWide({ rule_id: "image-alt" })).toBe(false);
+  });
+
+  it("doesn't count a page that answered with an error as checked", () => {
+    const r = build([], [page(), page({ position: 1, path: "/gone", status_code: 404 })]);
+    expect(r.summary[0]).toContain("We checked 1 page and");
+    expect(r.pages[1]!.error).toBe("HTTP 404");
+  });
+
+  it("names every area that shares the lowest score", () => {
+    const r = buildReport({ audit, scores: { accessibility: 40, performance: 40, security: 90, seo: 90 }, findings: [], pages: [page()] }, "A", "en");
+    expect(r.summary.join(" ")).toContain("The areas that need the most work are Accessibility and Performance, at 40");
+  });
+});
+
+describe("report downloads", () => {
+  it("draws one at a time and refuses when too many wait", async () => {
+    let running = 0;
+    let most = 0;
+    const job = () => inTurn(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+    });
+    const all = await Promise.allSettled(Array.from({ length: 10 }, job));
+    expect(most).toBe(1);
+    expect(all.filter((x) => x.status === "fulfilled")).toHaveLength(6);
+    expect(all.filter((x) => x.status === "rejected" && x.reason instanceof TooBusy)).toHaveLength(4);
+    await expect(job()).resolves.toBeUndefined();
+  });
+
+  it("keeps the latest files and forgets a failed one", async () => {
+    const files = new Map<string, Promise<number>>();
+    let made = 0;
+    const make = async () => ++made;
+    expect(await remember(files, "a", make, 2)).toBe(1);
+    expect(await remember(files, "a", make, 2)).toBe(1);
+    await remember(files, "b", make, 2);
+    await remember(files, "c", make, 2);
+    expect([...files.keys()]).toEqual(["b", "c"]);
+    await expect(remember(files, "d", async () => { throw new Error("no"); }, 2)).rejects.toThrow("no");
+    await Promise.resolve();
+    expect(files.has("d")).toBe(false);
   });
 });

@@ -13,6 +13,8 @@ export interface ProblemView {
   severity: Severity;
   title: string;
   pages: string[];
+  /** Found once for the whole site, such as a missing header. */
+  siteWide: boolean;
   count: number;
   evidence: string[];
   reference: string | null;
@@ -43,7 +45,7 @@ function FixPanel({ p, lang }: { p: ProblemView; lang: Lang }) {
         )}
         <div>
           <h4>{t.where}</h4>
-          <p className="mono" style={{ fontSize: 14 }}>{p.pages.slice(0, 8).join(" · ")}{p.pages.length > 8 ? ` · ${t.more(p.pages.length - 8)}` : ""}</p>
+          <p className="mono" style={{ fontSize: 14 }}>{p.siteWide ? t.wholeSite : p.pages.slice(0, 8).join(" · ")}{!p.siteWide && p.pages.length > 8 ? ` · ${t.more(p.pages.length - 8)}` : ""}</p>
         </div>
       </div>
       <div style={{ flex: "1.3 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -72,7 +74,7 @@ function FixPanel({ p, lang }: { p: ProblemView; lang: Lang }) {
 
 export function ProblemList({ problems, lang }: { problems: ProblemView[]; lang: Lang }) {
   const t = dict(lang).problems;
-  const where = (pages: string[]) => (pages.length === 1 && pages[0] === "/" ? t.siteWide : t.pages(pages.length));
+  const where = (p: ProblemView) => (p.siteWide ? t.siteWide : p.pages.length === 1 && p.pages[0] === "/" ? t.homePage : t.pages(p.pages.length));
   const [filter, setFilter] = useState<Severity | "all">("all");
   const [open, setOpen] = useState<Set<string>>(() => new Set(problems[0] ? [problems[0].id] : []));
   const shown = filter === "all" ? problems : problems.filter((p) => p.severity === filter);
@@ -119,7 +121,7 @@ export function ProblemList({ problems, lang }: { problems: ProblemView[]; lang:
                     <button type="button" className="problem-toggle" aria-expanded={isOpen} aria-controls={`fix-${p.id}`} onClick={() => toggle(p.id)}>
                       <SeverityTag severity={p.severity} lang={lang} />
                       <span className="t">{p.title}</span>
-                      <span className="m">{categoryLabel(p.category, lang).toUpperCase()} · {where(p.pages)}{p.reference ? ` · ${p.reference}` : ""}</span>
+                      <span className="m">{categoryLabel(p.category, lang).toUpperCase()} · {where(p)}{p.reference ? ` · ${p.reference}` : ""}</span>
                       <span aria-hidden="true">{isOpen ? "▴" : "▾"}</span>
                     </button>
                   </h3>

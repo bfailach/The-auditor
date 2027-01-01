@@ -149,6 +149,8 @@ export const en = {
     count: (n: number) => `${n} problem${s(n)}`,
     position: (i: string, n: number) => `PROBLEM ${i} OF ${n}`,
     siteWide: "SITE-WIDE",
+    homePage: "HOME PAGE",
+    wholeSite: "The whole site",
     pages: (n: number) => `${n} PAGE${n === 1 ? "" : "S"}`,
     whatsWrong: "WHAT'S WRONG",
     whyItMatters: "WHY IT MATTERS",

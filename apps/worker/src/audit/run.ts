@@ -5,6 +5,7 @@ import lighthouse from "lighthouse";
 import robotsParser from "robots-parser";
 import semver from "semver";
 import {
+  storable,
   CATEGORIES,
   CATEGORY_LABEL,
   grade,
@@ -23,7 +24,7 @@ import { checkTarget, parseAuditUrl, startGuardProxy, type GuardProxy } from "@a
 import { MemorySampler } from "./memory.ts";
 import { inspectTls, makeSafeFetch, type SafeFetch } from "./fetch.ts";
 import { FindingSet } from "./findings.ts";
-import { COLLECT_PAGE_FACTS, LOAD_TIME_MS, readPageFacts, type PageFacts } from "./in-page.ts";
+import { COLLECT_PAGE_FACTS, LOAD_TIME_MS, readAxeViolations, readPageFacts, type PageFacts } from "./in-page.ts";
 import { launchChromium } from "./browser.ts";
 
 export const BOT_NAME = "TheAuditor";
@@ -218,7 +219,7 @@ async function executeAudit(inputUrl: string, opts: RunOptions, res: Resources):
   const pushError = (text: string) => {
     if (ownError.test(text)) return;
     const list = consoleErrors.get(currentPath) ?? consoleErrors.set(currentPath, []).get(currentPath)!;
-    if (list.length < 1000) list.push(text.slice(0, 400));
+    if (list.length < 1000) list.push(storable(text, 400));
   };
   // A fresh tab per page keeps memory flat across the crawl.
   const openPage = async () => {
@@ -320,14 +321,14 @@ async function executeAudit(inputUrl: string, opts: RunOptions, res: Resources):
       const facts = i === 0 ? homeFacts : readPageFacts(await within(page.evaluate(COLLECT_PAGE_FACTS), EVALUATE_MS, "Reading the page"));
       const axe = await within(new AxeBuilder({ page }).withTags(AXE_TAGS).analyze(), AXE_MS, "The accessibility check");
       pagesWithAxe++;
-      for (const v of axe.violations) {
+      for (const v of readAxeViolations(axe.violations)) {
         findings.add({
           category: "accessibility",
           ruleId: v.id,
           severity: axeSeverity(v.impact),
           page: path,
-          count: v.nodes.length,
-          evidence: v.nodes.slice(0, 4).map((n) => n.html),
+          count: v.count,
+          evidence: v.html,
           fallbackTitle: v.help,
           reference: v.tags.find((t) => /^wcag\d{3,}$/.test(t))?.replace(/^wcag(\d)(\d)(\d+)$/, "WCAG $1.$2.$3"),
           helpUrl: v.helpUrl,
@@ -338,7 +339,7 @@ async function executeAudit(inputUrl: string, opts: RunOptions, res: Resources):
       for (const l of facts.links) if (!allLinks.has(l)) allLinks.set(l, path);
       for (const [name, version] of facts.libraries) if (!libraries.has(name)) libraries.set(name, { version, page: path });
     } catch (e: any) {
-      result.error = String(e?.message ?? e).split("\n")[0];
+      result.error = storable(String(e?.message ?? e).split("\n")[0], 500);
       await log("warn", `Couldn't check ${path}: ${result.error}`);
     }
     pages.push(result);

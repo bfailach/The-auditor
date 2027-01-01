@@ -148,6 +148,8 @@ export const es: Dict = {
     count: (n) => `${n} problema${s(n)}`,
     position: (i, n) => `PROBLEMA ${i} DE ${n}`,
     siteWide: "TODO EL SITIO",
+    homePage: "PÁGINA DE INICIO",
+    wholeSite: "Todo el sitio",
     pages: (n) => `${n} PÁGINA${n === 1 ? "" : "S"}`,
     whatsWrong: "QUÉ ESTÁ MAL",
     whyItMatters: "POR QUÉ IMPORTA",

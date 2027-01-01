@@ -75,7 +75,7 @@ export default async function ReportPage({ params }: Props) {
           <p className="eyebrow">{stopped.eyebrow(shortId(audit.id), audit.status)}</p>
           <h1 className="page-title">{audit.status === "cancelled" ? stopped.cancelled : stopped.failed}</h1>
         </div>
-        <Win title={stopped.why} titleId="why" tone="paper">
+        <Win title={stopped.why} titleId="why" tone="paper" style={{ maxWidth: 1280 }}>
           <p style={{ margin: "18px 0 20px", fontSize: 18, lineHeight: 1.5 }}>{audit.error ? translateMessage(audit.error, lang) : stopped.unknown}</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <Link className="btn" href={localPath(lang, "/")} style={{ color: "var(--navy)" }}>{stopped.another}</Link>
@@ -109,7 +109,7 @@ export default async function ReportPage({ params }: Props) {
         </div>
       </div>
 
-      <section aria-labelledby="sc" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 28 }}>
+      <section aria-labelledby="sc" className="scores">
         <h2 id="sc" className="sr-only">{t.scores}</h2>
         <div className="win win--yellow" style={{ padding: "12px 18px 18px" }}>
           <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>{t.overall}</span><span className="rule" /></div>
@@ -123,7 +123,7 @@ export default async function ReportPage({ params }: Props) {
         {CATEGORIES.map((c) => (
           <div key={c} className="win" style={{ padding: "12px 18px 18px", fontFamily: "var(--mono)" }}>
             <div className="bar"><span aria-hidden="true">[■]</span><span className="rule" /><span>{categoryLabel(c, lang)}</span><span className="rule" /></div>
-            <p style={{ margin: "14px 0 10px", font: "600 48px/1 var(--mono)", color: CAT_COLOR[c] }}>
+            <p className="score" style={{ color: CAT_COLOR[c] }}>
               {scores[c] ?? "–"}<span className="sr-only">{scores[c] == null ? ` ${t.notMeasured}` : ` ${t.outOf100}`}</span>
             </p>
             <Meter value={scores[c] ?? 0} color={CAT_COLOR[c]} />
@@ -134,39 +134,42 @@ export default async function ReportPage({ params }: Props) {
         ))}
       </section>
 
-      <ProblemList
-        lang={lang}
-        problems={findings.map((f) => ({
-          id: String(f.id),
-          category: f.category,
-          fix: fixText(f.rule_id, lang),
-          severity: f.severity,
-          title: findingTitle(f, lang),
-          pages: f.pages,
-          count: f.count,
-          evidence: f.evidence.map((e) => translateEvidence(e, lang)),
-          reference: f.reference,
-          helpUrl: f.help_url,
-        }))}
-      />
-
-      <Win title={t.pages} titleId="pgs" tone="lavender" aside={t.checked(pages.length)}>
-        <div className="table-scroll" role="region" aria-label={t.pagesChecked} tabIndex={0} style={{ marginTop: 16 }}>
-          <table className="data" style={{ minWidth: 560 }}>
-            <thead><tr><th scope="col">{t.page}</th><th scope="col">{t.status}</th><th scope="col">{t.load}</th><th scope="col">{t.problemsColumn}</th></tr></thead>
-            <tbody>
-              {pages.map((p) => (
-                <tr key={p.position}>
-                  <td style={{ overflowWrap: "anywhere" }}>{p.path}</td>
-                  <td>{p.error ? `✕ ${translateMessage(p.error, lang).slice(0, 60)}` : p.status_code && p.status_code >= 400 ? `✕ ${p.status_code}` : t.pageOk}</td>
-                  <td>{fmtMs(p.load_ms)}</td>
-                  <td>{p.problems}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="report-body">
+        <ProblemList
+          lang={lang}
+          problems={findings.map((f) => ({
+            id: String(f.id),
+            category: f.category,
+            fix: fixText(f.rule_id, lang),
+            severity: f.severity,
+            title: findingTitle(f, lang),
+            pages: f.pages,
+            count: f.count,
+            evidence: f.evidence.map((e) => translateEvidence(e, lang)),
+            reference: f.reference,
+            helpUrl: f.help_url,
+          }))}
+        />
+        <div className="report-pages">
+          <Win title={t.pages} titleId="pgs" tone="lavender" aside={t.checked(pages.length)}>
+            <div className="table-scroll" role="region" aria-label={t.pagesChecked} tabIndex={0} style={{ marginTop: 16 }}>
+              <table className="data">
+                <thead><tr><th scope="col">{t.page}</th><th scope="col">{t.status}</th><th scope="col">{t.load}</th><th scope="col">{t.problemsColumn}</th></tr></thead>
+                <tbody>
+                  {pages.map((p) => (
+                    <tr key={p.position}>
+                      <td style={{ overflowWrap: "anywhere" }}>{p.path}</td>
+                      <td>{p.error ? `✕ ${translateMessage(p.error, lang).slice(0, 60)}` : p.status_code && p.status_code >= 400 ? `✕ ${p.status_code}` : t.pageOk}</td>
+                      <td>{fmtMs(p.load_ms)}</td>
+                      <td>{p.problems}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Win>
         </div>
-      </Win>
+      </div>
 
       <p className="mono" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
         {t.took(fmtMs(audit.duration_ms))}

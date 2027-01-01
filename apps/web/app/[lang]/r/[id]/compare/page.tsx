@@ -54,30 +54,31 @@ export default async function ComparePage({ params }: Props) {
 
       {prev && cmp ? (
         <>
-          <Win title={t.summary} titleId="sum" aside={`${shortId(prev.audit.id)} → ${shortId(now.audit.id)}`}>
-            <p style={{ margin: "20px 0", fontSize: 24, lineHeight: 1.35, fontWeight: 500 }}>
-              <span style={{ color: "var(--green)" }}>{t.fixed(cmp.fixed.length)}</span>,{" "}
-              <span style={{ color: "var(--coral)" }}>{t.added(cmp.added.length)}</span>
-              {cmp.biggestMove && `, ${t.moved(cmp.biggestMove.category, cmp.biggestMove.points)}`}.
-            </p>
-            <div className="table-scroll" role="region" aria-label={t.scores} tabIndex={0}>
-              <table className="data">
-                <thead><tr><th scope="col">{t.category}</th><th scope="col">{fmtDate(prev.audit.created_at, lang)}</th><th scope="col">{fmtDate(now.audit.created_at, lang)}</th><th scope="col">{t.change}</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">{overall}</th><td>{prev.audit.overall_score} · {prev.audit.grade}</td><td>{now.audit.overall_score} · {now.audit.grade}</td><td style={{ color: changeColor(cmp.scoreChange.overall) }}>{change(cmp.scoreChange.overall, notMeasured)}</td></tr>
-                  {CATEGORIES.map((c) => (
-                    <tr key={c}><th scope="row">{categoryLabel(c, lang)}</th><td>{prev.scores[c] ?? "–"}</td><td>{now.scores[c] ?? "–"}</td><td style={{ color: changeColor(cmp.scoreChange[c]) }}>{change(cmp.scoreChange[c], notMeasured)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Win>
-
-          {history.length > 1 && (
-            <Win title={t.overTime} titleId="tr">
-              <TrendChart lang={lang} points={history.map((h) => ({ date: h.created_at, scores: h.scores }))} />
+          <div className="compare-top">
+            <Win title={t.summary} titleId="sum" aside={`${shortId(prev.audit.id)} → ${shortId(now.audit.id)}`}>
+              <p style={{ margin: "20px 0", fontSize: 24, lineHeight: 1.35, fontWeight: 500 }}>
+                <span style={{ color: "var(--green)" }}>{t.fixed(cmp.fixed.length)}</span>,{" "}
+                <span style={{ color: "var(--coral)" }}>{t.added(cmp.added.length)}</span>
+                {cmp.biggestMove && `, ${t.moved(cmp.biggestMove.category, cmp.biggestMove.points)}`}.
+              </p>
+              <div className="table-scroll" role="region" aria-label={t.scores} tabIndex={0}>
+                <table className="data">
+                  <thead><tr><th scope="col">{t.category}</th><th scope="col">{fmtDate(prev.audit.created_at, lang)}</th><th scope="col">{fmtDate(now.audit.created_at, lang)}</th><th scope="col">{t.change}</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">{overall}</th><td>{prev.audit.overall_score} · {prev.audit.grade}</td><td>{now.audit.overall_score} · {now.audit.grade}</td><td style={{ color: changeColor(cmp.scoreChange.overall) }}>{change(cmp.scoreChange.overall, notMeasured)}</td></tr>
+                    {CATEGORIES.map((c) => (
+                      <tr key={c}><th scope="row">{categoryLabel(c, lang)}</th><td>{prev.scores[c] ?? "–"}</td><td>{now.scores[c] ?? "–"}</td><td style={{ color: changeColor(cmp.scoreChange[c]) }}>{change(cmp.scoreChange[c], notMeasured)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Win>
-          )}
+            {history.length > 1 && (
+              <Win title={t.overTime} titleId="tr">
+                <TrendChart lang={lang} points={history.map((h) => ({ date: h.created_at, scores: h.scores }))} />
+              </Win>
+            )}
+          </div>
 
           <div className="row">
             <Win title={t.fixedTitle(cmp.fixed.length)} titleId="fx" tone="paper" style={{ flex: "1 1 480px" }}>
@@ -98,7 +99,7 @@ export default async function ComparePage({ params }: Props) {
           </div>
         </>
       ) : (
-        <Win title={t.none} titleId="none" tone="paper">
+        <Win title={t.none} titleId="none" tone="paper" style={{ maxWidth: 1280 }}>
           <p style={{ margin: "18px 0 0", fontSize: 18 }}>{t.noneLong}</p>
         </Win>
       )}

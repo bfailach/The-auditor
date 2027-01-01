@@ -101,6 +101,11 @@ main.home { flex: 1 0 auto; gap: 32px; padding-top: 28px; padding-bottom: 36px; 
 .home .home-engine { min-height: 200px; padding: 14px 18px; }
 .home-engine-art { position: relative; flex: 1; margin-top: 10px; }
 .home-engine-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A 28px target that doesn't make the title bar taller than in the other windows. */
+.engine-toggle { display: grid; place-items: center; width: 28px; height: 28px; margin: -7px -8px -7px -4px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.engine-toggle:hover { color: var(--yellow); }
+.home-engine--paused .portrait * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .engine-toggle { display: none; } }
 .home .home-audit { order: -1; padding: 14px 24px 24px; }
 .home-title { margin: auto 0 0; padding-top: 20px; font-size: clamp(28px, 3.4vw, 48px); line-height: 1.02; font-weight: 700; text-transform: uppercase; }
 .home-lede { margin: 12px 0 20px; max-width: 540px; font-size: 18px; line-height: 1.45; }

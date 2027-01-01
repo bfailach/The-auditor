@@ -15,11 +15,7 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
   return (
     <main id="main" className="page home">
       <div className="home-row home-row--main">
-        <Win title={t.engine} titleId="eng" headingLevel={2} className="home-engine">
-          <div className="home-engine-art">
-            <Engine />
-          </div>
-        </Win>
+        <Engine title={t.engine} pause={t.pauseEngine} play={t.playEngine} />
 
         <section className="win win--blue home-audit" aria-labelledby="go">
           <div className="bar">

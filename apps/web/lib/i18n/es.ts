@@ -19,6 +19,8 @@ export const es: Dict = {
   notFound: { title: "Informe no encontrado", before: "Revisa el enlace o ", link: "audita un sitio", after: "." },
   home: {
     engine: "El motor",
+    pauseEngine: "Pausar animación",
+    playEngine: "Reanudar animación",
     auditASite: "Audita un sitio",
     headline: ["Pega una URL.", "Recibe un informe."],
     intro: "Accesibilidad, rendimiento, seguridad y SEO, revisados en un navegador real. Cada problema viene con una explicación sencilla y el código que lo soluciona.",

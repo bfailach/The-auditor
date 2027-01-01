@@ -45,7 +45,7 @@ export default async function ReportPage({ params }: Props) {
 
   if (audit.status === "queued" || audit.status === "running") {
     return (
-      <main id="main" className="page">
+      <main id="main" className="page live">
         <div className="stack">
           <p className="eyebrow">{live.eyebrow(shortId(audit.id), fmtDateTime(audit.created_at, lang))}</p>
           <h1 className="page-title">{live.auditing(audit.host)}</h1>

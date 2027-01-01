@@ -286,6 +286,12 @@ table.data thead tr { background: var(--navy); color: #fff; }
   .trend--wide { display: none; }
   .trend--phone { display: block; }
 }
+/* Progress page: as tall as the window, with the note about the report's link at the bottom.
+   A longer log pushes the note down, so it never covers anything. */
+body:has(> .live) { display: flex; flex-direction: column; min-height: 100dvh; }
+main.page.live { flex: 1 0 auto; padding-bottom: 28px; }
+.live-note { margin: auto 0 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, .blink { animation: none !important; transition: none !important; }
 }

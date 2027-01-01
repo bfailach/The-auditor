@@ -148,7 +148,7 @@ export function LiveProgress({ id, lang, initial }: { id: string; lang: Lang; in
           </ul>
         </section>
       </div>
-      <p className="mono" style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+      <p className="mono live-note" style={{ fontSize: 13, color: "var(--muted)" }}>
         {t.close} {localPath(lang, `/r/${id}`)}
       </p>
     </>

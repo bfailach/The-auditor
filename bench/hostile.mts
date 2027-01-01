@@ -20,6 +20,9 @@ const server = http.createServer((req, res) => {
       return page(html(`<script>addEventListener("load", () => setTimeout(() => { for (;;) {} }, 0))</script>`));
     case "/tamper":
       return page(html(`<a href="/ok">ok</a>`, `<script>Array.from = () => { throw new Error("no"); }; Element.prototype.getAttribute = () => ({ x: 1 });</script>`));
+    case "/emoji":
+      // An inline error long enough to be cut in the middle of an emoji, and one with a NUL.
+      return page(html(`<script>console.error("a".repeat(399) + "\\u{1F389}"); console.error("b\\u0000c")</script>`));
     case "/popups":
       return page(html(`<script>for (let i = 0; i < 20; i++) window.open("/popup")</script><a href="/ok">ok</a>`));
     case "/popup":
@@ -65,6 +68,12 @@ const tests: [string, () => Promise<void>][] = [
   ["a page that replaces built-in functions is an ordinary failure, not a crash", async () => {
     const r = await audit("/tamper").catch((e) => e);
     assert.ok(r instanceof Error || r.pages.length > 0);
+  }],
+  ["text cut in the middle of an emoji can still be stored", async () => {
+    const r = await audit("/emoji");
+    const evidence = r.findings.find((f) => f.ruleId === "bp-console-errors")!.evidence;
+    assert.equal(evidence.length, 2);
+    for (const e of evidence) assert.ok(e.isWellFormed() && !e.includes("\0"), JSON.stringify(e));
   }],
   ["popups are closed and the audit goes on", async () => {
     const r = await audit("/popups");

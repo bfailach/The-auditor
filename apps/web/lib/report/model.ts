@@ -3,6 +3,16 @@ import type { AuditRow, FindingRow, PageRow } from "../audits";
 import { fmtMs } from "../ui";
 import { REPORT_TEXT, type ReportLang } from "./text";
 
+/** A guidance link, normalised so that it can't end a Markdown link early, or null if it isn't a web address. */
+export function safeLink(url: string | null): string | null {
+  if (!url || !URL.canParse(url)) return null;
+  const { protocol, href } = new URL(url);
+  return protocol === "https:" || protocol === "http:" ? href : null;
+}
+
+/** Whether a page was looked at. One that failed to load or answered with an error is listed, but nothing on it was checked. */
+export const wasChecked = (p: Pick<PageRow, "error" | "status_code">) => !p.error && (p.status_code ?? 200) < 400;
+
 /** What the PDF and the Markdown file are both written from, so they always say the same thing. */
 export interface FixReport {
   lang: ReportLang;
@@ -35,7 +45,7 @@ export interface Problem {
 }
 
 /** These are found once for the whole site, but stored against the page "/". */
-const isSiteWide = (f: FindingRow) =>
+export const isSiteWide = (f: Pick<FindingRow, "rule_id">) =>
   (f.rule_id.startsWith("sec-") && !["sec-mixed-content", "sec-vulnerable-library"].includes(f.rule_id)) ||
   ["seo-robots-missing", "seo-sitemap-missing"].includes(f.rule_id);
 
@@ -54,7 +64,7 @@ export function buildReport(
     where: isSiteWide(f) ? null : f.pages,
     evidence: f.evidence.filter((e) => e.trim()).map((e) => translateEvidence(e, lang)),
     reference: f.reference,
-    helpUrl: f.help_url && /^https?:\/\//.test(f.help_url) ? f.help_url : null,
+    helpUrl: safeLink(f.help_url),
     fix: getFix(f.rule_id, lang),
   }));
   const m = audit.metrics ?? {};
@@ -63,7 +73,7 @@ export function buildReport(
 
   const count = (sev: Severity) => problems.filter((p) => p.severity === sev).length;
   const summary = [
-    t.result(audit.host, overall, grade, pages.filter((p) => !p.error).length, { critical: count("critical"), serious: count("serious"), minor: count("minor") }),
+    t.result(audit.host, overall, grade, pages.filter(wasChecked).length, { critical: count("critical"), serious: count("serious"), minor: count("minor") }),
   ];
   const measured = CATEGORIES.filter((c) => scores[c] != null);
   const lowest = Math.min(...measured.map((c) => scores[c]!));

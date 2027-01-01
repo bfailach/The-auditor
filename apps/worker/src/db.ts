@@ -1,5 +1,5 @@
 import pg from "pg";
-import type { AuditResult, LogLine } from "@auditor/core";
+import { storable, type AuditResult, type LogLine } from "@auditor/core";
 
 export function makePool() {
   const url = process.env.DATABASE_URL;
@@ -21,7 +21,7 @@ export async function claimAudit(pool: Pool, id: string) {
 }
 
 export async function appendLog(pool: Pool, id: string, line: LogLine) {
-  await pool.query(`update audits set log = log || $2::jsonb where id = $1`, [id, JSON.stringify([line])]);
+  await pool.query(`update audits set log = log || $2::jsonb where id = $1`, [id, JSON.stringify([{ ...line, text: storable(line.text, 1000) }])]);
 }
 
 export async function setProgress(pool: Pool, id: string, progress: number, stage: string, done: number, total: number) {
@@ -94,6 +94,6 @@ export async function markFailed(pool: Pool, id: string, reason: string) {
   await pool.query(
     `update audits set status = 'failed', finished_at = now(), error = $2
       where id = $1 and status in ('queued', 'running')`,
-    [id, reason.slice(0, 500)],
+    [id, storable(reason, 500)],
   );
 }

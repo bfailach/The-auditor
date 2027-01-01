@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CATEGORIES, categoryLabel, findingTitle, getFix, toLang, translateEvidence, translateMessage, type Category, type Lang, type Severity } from "@auditor/core";
 import { getReport, previousAuditId, shortId } from "@/lib/audits";
 import { dict, localPath } from "@/lib/i18n";
+import { isSiteWide, safeLink, wasChecked } from "@/lib/report/model";
 import { CAT_COLOR, fmtDateTime, fmtMs } from "@/lib/ui";
 import { AuditForm } from "@/components/AuditForm";
 import { CopyButton } from "@/components/CopyButton";
@@ -94,7 +95,7 @@ export default async function ReportPage({ params }: Props) {
     <main id="main" className="page">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-end", justifyContent: "space-between" }}>
         <div className="stack" style={{ gap: 10, minWidth: 0 }}>
-          <p className="eyebrow">{t.eyebrow(shortId(audit.id), fmtDateTime(audit.finished_at ?? audit.created_at, lang), pages.length)}</p>
+          <p className="eyebrow">{t.eyebrow(shortId(audit.id), fmtDateTime(audit.finished_at ?? audit.created_at, lang), pages.filter(wasChecked).length)}</p>
           <h1 className="page-title">{audit.host}</h1>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -144,14 +145,15 @@ export default async function ReportPage({ params }: Props) {
             severity: f.severity,
             title: findingTitle(f, lang),
             pages: f.pages,
+            siteWide: isSiteWide(f),
             count: f.count,
             evidence: f.evidence.map((e) => translateEvidence(e, lang)),
             reference: f.reference,
-            helpUrl: f.help_url,
+            helpUrl: safeLink(f.help_url),
           }))}
         />
         <div className="report-pages">
-          <Win title={t.pages} titleId="pgs" tone="lavender" aside={t.checked(pages.length)}>
+          <Win title={t.pages} titleId="pgs" tone="lavender" aside={t.checked(pages.filter(wasChecked).length)}>
             <div className="table-scroll" role="region" aria-label={t.pagesChecked} tabIndex={0} style={{ marginTop: 16 }}>
               <table className="data">
                 <thead><tr><th scope="col">{t.page}</th><th scope="col">{t.status}</th><th scope="col">{t.load}</th><th scope="col">{t.problemsColumn}</th></tr></thead>

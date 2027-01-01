@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/auditor-demo.gif" alt="An audit from start to finish: the URL is pasted, the live log ticks through security, accessibility, SEO and performance, and the report opens with a grade, four scores and the first problem's fix" width="100%">
+  <img src="docs/images/auditor-demo.gif" alt="An audit from start to finish: the home page's engine window shows the pixel portrait in a slowly moving tunnel, the URL is pasted, the live log ticks through security, accessibility, SEO and performance, and the report opens with a grade, the portrait pulling a face at it, four scores, the PDF and Markdown downloads and the first problem's fix" width="100%">
 </p>
 
 ## About
@@ -34,6 +34,12 @@
 The auditor is a website checker for people who aren't specialists. You paste an address, and a real headless browser opens your home page and up to 10 pages it links to. About a minute later you get one report: an overall grade, a score for each of the four areas, and every problem found, worst first.
 
 Each problem says what's wrong, why it matters, who it affects and where it was seen, with a before/after code fix from a hand-written library of 60+ entries. The site, the reports and both downloads come in English and in [Spanish](https://auditor-web-520930338841.us-central1.run.app/es). Every report has its own share link, and a re-audit shows what got fixed, what's new and how each score moved. An automated report is a starting point: it doesn't replace a manual accessibility review or a security test.
+
+The auditor has a face: a pixel portrait that watches from the engine window on the home page, blinks, and pulls a face at each report's grade, delighted at an A and furious at an F. It's also the tab icon. The pages use the full width of a desktop window and keep every window, column and chart label on a phone.
+
+<p align="center">
+  <img src="docs/images/screens.png" alt="Three screens: a report in Spanish with the EN / ES switch in the header, the same report on a phone, and the first page of its PDF download with the scores, a summary and the problems in order" width="100%">
+</p>
 
 ## What it checks
 
@@ -68,7 +74,7 @@ The same rules are on the site's [How it scores](https://auditor-web-52093033884
 
 ## Quick start
 
-1. Open [the auditor](https://auditor-web-520930338841.us-central1.run.app) and paste the address of a public site.
+1. Open [the auditor](https://auditor-web-520930338841.us-central1.run.app) and paste the address of a public site. **ES** in the header switches to Spanish, and **EN** switches back.
 2. Press **Run audit** and watch the live log. You can close the tab: the report keeps its own link.
 3. Open any problem to see what's wrong, who it affects and the fix, then **Copy fix**.
 4. Filter by **Critical**, **Serious** or **Minor** to work through the worst first.
@@ -176,7 +182,8 @@ The [Deploy to Cloud Run](.github/workflows/deploy.yml) workflow is started by h
 
 ```text
 apps/
-├── web/        Next.js 16 app: home, live progress, report, compare, "how it scores"
+├── web/        Next.js 16 app: home, live progress, report, compare, "how it scores",
+│               in English and Spanish (/es), with the PDF and Markdown downloads
 └── worker/     The audit: src/audit/run.ts crawls and runs every check; src/main.ts is the job entry point
 packages/
 └── core/       Shared code: URL safety rules and the guard proxy, scoring, comparison,
@@ -184,7 +191,7 @@ packages/
 db/schema.sql   audits (also the queue), pages, scores, findings
 bench/          Fixture site with planted problems, and the benchmark that counts them
 deploy/         Cloud Run setup for project the-auditor-518100
-docs/           README images, readme_art.py, which draws them, and engineering-review.md
+docs/           README images, readme_art.py and portrait.mts, which draw them, and engineering-review.md
 ```
 
 ## Next steps

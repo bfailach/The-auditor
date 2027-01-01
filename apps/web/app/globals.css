@@ -111,8 +111,6 @@ main.home { flex: 1 0 auto; gap: 32px; padding-top: 28px; padding-bottom: 36px; 
 .home-checks-grid p { margin: 0; color: var(--ink-2); }
 .home-rules ul { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 1.4; }
 
-.fold-toggle { display: none; }
-
 @media (min-width: 641px) {
   .home-row--info { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
@@ -151,34 +149,22 @@ main.home { flex: 1 0 auto; gap: 32px; padding-top: 28px; padding-bottom: 36px; 
   .home-checks-grid, .home-rules ul { margin-top: 6px; }
   .home-rules ul { gap: 3px; }
 }
-/* Phones: the drawing is decoration, so it gives its space to the form, and the two lower
-   windows fold to their title bars until tapped. */
+/* Phones: every window is shown, form first, and the page scrolls a little. */
 @media (max-width: 640px) {
   body:has(> .home) .site-header { gap: 0 12px; padding-block: 0; }
   body:has(> .home) .brand { font-size: 15px; letter-spacing: .04em; }
   body:has(> .home) .site-nav ul { gap: 0 12px; font-size: 12px; letter-spacing: .02em; }
   body:has(> .home) .site-nav a { padding: 0; }
-  main.home { gap: 18px; padding-top: 8px; padding-bottom: 15px; }
-  .home-row { gap: 18px; }
+  main.home { gap: 22px; padding-top: 8px; padding-bottom: 28px; }
+  .home-row { gap: 22px; }
   .home-row--main { flex: none; }
-  .home .home-engine { display: none; }
   .home .win { padding: 10px 14px 12px; }
+  .home .home-engine { min-height: 0; }
+  .home-engine-art { flex: none; height: clamp(190px, 60vw, 300px); }
   .home-title { font-size: clamp(20px, 6.5vw, 28px); }
   .home-lede { margin: 6px 0 10px; }
   .home-chips { padding-top: 10px; }
-  .home-checks-grid { grid-template-columns: 1fr; }
-  .home .fold { padding-block: 0; }
-  .fold .bar { position: relative; min-height: 44px; }
-  .fold-title { display: none; }
-  .fold-toggle { display: flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
-  .fold-toggle::after { content: "+"; margin-left: 10px; font-weight: 600; }
-  .fold-toggle[aria-expanded="true"]::after { content: "\2212"; }
-  .fold-toggle::before { content: ""; position: absolute; inset: 0; }
-  .fold-body { display: none; padding-bottom: 12px; }
-  .fold-body[data-open="true"] { display: block; }
-}
-@media (max-width: 640px) and (scripting: none) {
-  .fold-body { display: block; }
+  .home-checks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-wrap: break-word; }
 }
 
 /* Large desktop windows: the landing page's type grows with the room it has. */
@@ -261,6 +247,9 @@ pre.code { margin: 0; padding: 14px; background: var(--desk); color: var(--ink);
 .diff--before > p { background: var(--red); color: #fff; }
 .diff--after > p { background: var(--green); color: var(--desk); }
 
+/* Trend chart: drawn once for wide windows and once for phones */
+.trend--phone { display: none; }
+
 /* Tables */
 table.data { width: 100%; border-collapse: collapse; font: 400 14px/1.4 var(--mono); }
 table.data th, table.data td { padding: 10px 12px; text-align: left; vertical-align: top; }
@@ -288,8 +277,14 @@ table.data thead tr { background: var(--navy); color: #fff; }
 .log .fail { color: var(--coral); }
 
 @media (max-width: 640px) {
-  .log li { grid-template-columns: 64px 1fr; }
-  .log li > :last-child { display: none; }
+  .log li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding-inline: 0; font-size: 14px; }
+  .log li.run { padding-inline: 6px; margin-inline: -6px; }
+  /* Tables fit the screen, so no column is out of sight. */
+  table.data { font-size: 12px; }
+  table.data th, table.data td { padding: 9px 5px; }
+  .report-pages table { min-width: 0; }
+  .trend--wide { display: none; }
+  .trend--phone { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, .blink { animation: none !important; transition: none !important; }

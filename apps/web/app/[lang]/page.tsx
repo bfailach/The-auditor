@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { CATEGORIES, categoryLabel, toLang } from "@auditor/core";
 import { AuditForm } from "@/components/AuditForm";
 import { Engine } from "@/components/Engine";
-import { FoldWin } from "@/components/FoldWin";
 import { Win } from "@/components/Win";
 import { dict } from "@/lib/i18n";
 
@@ -44,7 +43,7 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
       </div>
 
       <div className="home-row home-row--info">
-        <FoldWin title={t.whatItChecks} titleId="chk" aside={t.modules} className="home-checks">
+        <Win title={t.whatItChecks} titleId="chk" aside={t.modules} className="home-checks">
           <div className="home-checks-grid">
             {CATEGORIES.map((c) => (
               <div key={c}>
@@ -53,12 +52,12 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
               </div>
             ))}
           </div>
-        </FoldWin>
-        <FoldWin title={t.rulesTitle} titleId="pol" tone="paper" className="home-rules">
+        </Win>
+        <Win title={t.rulesTitle} titleId="pol" tone="paper" className="home-rules">
           <ul>
             {t.rules.map((r) => <li key={r}>▪ {r}</li>)}
           </ul>
-        </FoldWin>
+        </Win>
       </div>
     </main>
   );

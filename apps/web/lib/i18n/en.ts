@@ -20,6 +20,8 @@ export const en = {
   notFound: { title: "Report not found", before: "Check the link, or ", link: "audit a site", after: "." },
   home: {
     engine: "The engine",
+    pauseEngine: "Pause animation",
+    playEngine: "Play animation",
     auditASite: "Audit a site",
     headline: ["Paste a URL.", "Get one scored report."],
     intro: "Accessibility, performance, security and SEO, checked in a real browser. Every problem comes with a plain explanation and the code that fixes it.",

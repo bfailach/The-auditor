@@ -6,10 +6,16 @@ can't load web fonts. The fonts come from the web app's own packages, so run
 
     pip install fonttools brotli
     python docs/readme_art.py
+
+The banner's pixel portrait is the web app's own (apps/web/components/Portrait.tsx),
+printed by docs/portrait.mts. auditor-demo.gif and screens.png are screenshots of the
+app, not drawn here.
 """
 
 from __future__ import annotations
 
+import re
+import subprocess
 from pathlib import Path
 
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -198,6 +204,25 @@ def blink_cursor(x: float, y: float, w: float, h: float) -> str:
     )
 
 
+def portrait(mood: str, x: float, y: float, width: float) -> str:
+    """The web app's pixel portrait (apps/web/components/Portrait.tsx) with the grade's face,
+    blinking like it does on the site."""
+    markup = subprocess.run(
+        ["npx", "tsx", "--tsconfig", "apps/web/tsconfig.json", "docs/portrait.mts", mood],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    ).stdout
+    # Keep only the final expression, and draw the blink with SMIL instead of CSS
+    markup = re.sub(r'<g class="portrait-before"[^>]*>.*?</g>', "", markup, flags=re.S)
+    times = 'keyTimes="0;0.57;0.6;0.63;0.66;1" dur="5s" calcMode="discrete" repeatCount="indefinite"'
+    markup = re.sub(r'<path class="portrait-open" ([^>]*)></path>',
+                    rf'<path \1><animate attributeName="opacity" values="1;0;1;0;1;1" {times}/></path>', markup)
+    markup = re.sub(r'<path class="portrait-shut" ([^>]*)></path>',
+                    rf'<path opacity="0" \1><animate attributeName="opacity" values="0;1;0;1;0;0" {times}/></path>', markup)
+    markup = re.sub(r'\s(class|aria-hidden)="[^"]*"', "", markup)
+    h = width / 32 * 29
+    return markup.replace('width="32" height="29"', f'x="{x}" y="{y}" width="{width}" height="{h}"', 1)
+
+
 # ---------------------------------------------------------------- banner
 
 def banner() -> str:
@@ -239,12 +264,14 @@ def banner() -> str:
     b.append(text("[ ▸▸ ]", x2 + 24, ly, 15, MONO, "#ffffff"))
     b.append(text("Performance: Lighthouse", x2 + 104, ly, 15, MONO, "#ffffff"))
 
-    # the grade window
-    x3, y3, w3, h3 = 1012, 350, 300, 120
+    # the grade window, with the portrait reacting to an A
+    x3, y3, w3, h3 = 990, 356, 360, 124
     b.append(win(x3, y3, w3, h3, "Overall", "yellow"))
-    b.append(text("A", x3 + 22, y3 + 102, 72, SANS, DESK))
-    b.append(text("94 / 100", x3 + 84, y3 + 84, 24, MONO_MED, DESK))
-    b.append(text("3 minor problems", x3 + 84, y3 + 104, 13, MONO, DESK))
+    b.append(text("A", x3 + 22, y3 + 104, 72, SANS, DESK))
+    b.append(text("94 / 100", x3 + 84, y3 + 80, 24, MONO_MED, DESK))
+    b.append(text("3 minor problems", x3 + 84, y3 + 102, 13, MONO, DESK))
+    b.append(f'<rect x="{x3 + w3 - 110}" y="{y3 + 38}" width="92" height="76" fill="{DESK}"/>')
+    b.append(portrait("A", x3 + w3 - 100, y3 + 44, 72))
     return svg(W, H, "The auditor: paste a URL, get one scored report on accessibility, performance, security and SEO", "\n".join(b))
 
 

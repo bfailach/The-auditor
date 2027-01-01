@@ -19,6 +19,8 @@
   --lavender: #8e92e6;
   --paper: #bdbdb4;
   --navy: #14145a;
+  --page-max: 2200px;
+  --page-pad: clamp(16px, 4vw, 40px);
   --sans: "Space Grotesk", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -36,7 +38,7 @@ a:hover { color: #fff; }
 h1.page-title { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.05; font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; }
 
 /* Header */
-.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 12px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); }
+.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 12px max(var(--page-pad), calc((100% - var(--page-max)) / 2 + var(--page-pad))); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: none; font: 600 18px/1 var(--mono); letter-spacing: .08em; }
 .site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font: 500 13px/1 var(--mono); letter-spacing: .06em; }
 .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; color: var(--ink); }
@@ -63,9 +65,18 @@ h1.page-title { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.05;
 @keyframes portrait-nod { 0%, 50%, 100% { transform: none; } 20% { transform: translateY(1px); } }
 @keyframes portrait-shake { 0%, 50%, 100% { transform: none; } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
 
-main.page { isolation: isolate; max-width: 1360px; margin: 0 auto; padding: 40px clamp(16px, 4vw, 40px) 96px; display: flex; flex-direction: column; gap: 48px; }
+main.page { isolation: isolate; width: 100%; max-width: var(--page-max); margin: 0 auto; padding: 40px var(--page-pad) 96px; display: flex; flex-direction: column; gap: 48px; }
 .row { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* Report, comparison and scoring pages: one column, then side by side on desktop (below). */
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 28px; }
+.score { margin: 14px 0 10px; font: 600 48px/1 var(--mono); }
+.report-body, .compare-top, .how-intro, .how-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: start; }
+.report-pages { min-width: 0; }
+.report-pages table { min-width: 560px; }
+.how-intro { gap: 16px; }
+.how-grid > * { min-width: 0; }
 
 /* Windows */
 .win { position: relative; border: 1px solid var(--muted); background: var(--desk); padding: 14px 20px 24px; min-width: 0; }
@@ -83,7 +94,7 @@ main.page { isolation: isolate; max-width: 1360px; margin: 0 auto; padding: 40px
    circuit board takes whatever height is left, so longer text, an error message or browser zoom
    makes the page grow and scroll instead of cutting anything off. */
 body:has(> .home) { display: flex; flex-direction: column; min-height: 100dvh; }
-main.home { flex: 1 0 auto; width: 100%; gap: 32px; padding-top: 28px; padding-bottom: 36px; }
+main.home { flex: 1 0 auto; gap: 32px; padding-top: 28px; padding-bottom: 36px; }
 .home-row { display: grid; gap: 32px; }
 .home-row--main { flex: 1 0 auto; }
 .home-row > .win { display: flex; flex-direction: column; }
@@ -106,7 +117,6 @@ main.home { flex: 1 0 auto; width: 100%; gap: 32px; padding-top: 28px; padding-b
   .home-row--info { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 @media (min-width: 960px) {
-  main.home { max-height: 1000px; margin-block: auto; }
   .home-row--main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .home-row--info { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .home .home-audit { order: 0; }
@@ -169,6 +179,55 @@ main.home { flex: 1 0 auto; width: 100%; gap: 32px; padding-top: 28px; padding-b
 }
 @media (max-width: 640px) and (scripting: none) {
   .fold-body { display: block; }
+}
+
+/* Large desktop windows: the landing page's type grows with the room it has. */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .home-title { font-size: clamp(48px, min(3.4vw, 7vh), 70px); }
+  .home-lede { max-width: 720px; font-size: 21px; }
+  .home-chips { font-size: 15px; }
+  .home-checks-grid { gap: 16px 32px; font-size: 16px; }
+  .home-checks-grid h3 { font-size: 16px; }
+  .home-rules ul { font-size: 17px; }
+}
+
+/* Desktop: related windows sit side by side instead of stacking. */
+@media (min-width: 960px) {
+  main.page:not(.home) { gap: 36px; padding-top: 28px; padding-bottom: 56px; }
+}
+@media (min-width: 1280px) {
+  .row { gap: 36px; }
+  .how-intro { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
+  .how-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; align-items: stretch; }
+  .how-grid > :last-child { grid-area: 1 / 2 / span 2; }
+}
+@media (min-width: 1400px) {
+  .report-body { grid-template-columns: minmax(0, 1fr) 440px; gap: 36px; }
+  .report-pages table { min-width: 380px; }
+  .compare-top { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 36px; align-items: stretch; }
+}
+/* The trend chart scales with its window, so its text needs a larger size in the narrower one. */
+@media (min-width: 1400px) and (max-width: 1799px) {
+  .compare-top svg text { font-size: 16px; }
+  .compare-top svg text[text-anchor="middle"] { font-size: 14px; } /* up to 12 dates side by side */
+}
+@media (min-width: 1600px) {
+  .score { font-size: 64px; }
+  .report-body { grid-template-columns: minmax(0, 9fr) minmax(0, 4fr); }
+  .how-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 7fr); }
+  .how-grid > :last-child { grid-area: auto; }
+}
+/* On a wrapper, not the window: a sticky window would draw its dotted shadow over its own background. */
+@media (min-width: 1400px) and (min-height: 860px) {
+  .report-pages { position: sticky; top: 24px; }
+}
+/* Monitors run at their full 1440p or 4K size: enlarge everything, so text stays readable
+   and the pages still fill the screen. */
+@media (min-width: 2400px) and (min-height: 1250px) {
+  .site-header, main.page { zoom: 1.25; }
+}
+@media (min-width: 3200px) and (min-height: 1700px) {
+  .site-header, main.page { zoom: 1.6; }
 }
 
 /* Buttons */
